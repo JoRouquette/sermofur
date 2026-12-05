@@ -151,6 +151,7 @@ public class RouterTests(ITestOutputHelper log)
             daemon.Home,
             fixture.Root,
             false,
+            TimeSpan.FromSeconds(10),
             "claim",
             "add",
             "x",
@@ -334,16 +335,34 @@ public sealed class RealDaemon : IAsyncDisposable
         params string[] arguments
     ) => Cli(Home, workingDirectory, noDaemon, arguments);
 
+    public static Task<RawCliResult> Cli(
+        string home,
+        string workingDirectory,
+        bool noDaemon,
+        params string[] arguments
+    ) => Cli(home, workingDirectory, noDaemon, null, arguments);
+
+    /// <summary>
+    /// Runs the CLI; <paramref name="connectBound" /> replaces the 500 ms the hello may take, for
+    /// a test that needs the daemon to answer on a loaded runner (a cold process included).
+    /// </summary>
     public static async Task<RawCliResult> Cli(
         string home,
         string workingDirectory,
         bool noDaemon,
+        TimeSpan? connectBound,
         params string[] arguments
     )
     {
         System.Diagnostics.ProcessStartInfo start = TestInstance.CliStart(arguments);
         start.WorkingDirectory = workingDirectory;
         start.Environment[DaemonPaths.HomeVariable] = home;
+        if (connectBound is TimeSpan bound)
+        {
+            start.Environment[CliRouter.ConnectTimeoutVariable] = (
+                (int)bound.TotalMilliseconds
+            ).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (noDaemon)
         {
             start.Environment[CliRouter.NoDaemonVariable] = "1";
