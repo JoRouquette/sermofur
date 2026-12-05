@@ -1,11 +1,14 @@
 using Sermofur.Application;
 using Sermofur.Domain;
 using Sermofur.Infrastructure;
+using Xunit.Abstractions;
 
 namespace Sermofur.Tests;
 
-public class MemoryTests
+public class MemoryTests(ITestOutputHelper report)
 {
+    private int busyRetries;
+
     [Fact]
     public void PersistsClaimsEvidenceRetexAndHistoryAcrossConnections()
     {
@@ -144,17 +147,26 @@ public class MemoryTests
                 .Range(0, 20)
                 .Select(index =>
                     Task.Run(() =>
-                    {
-                        using SqliteStore store = fixture.Open();
-                        fixture
-                            .Memory(store)
-                            .CreateClaim(
-                                TestInstance.Fact("claim " + index),
-                                TestInstance.User,
-                                "key-" + index
-                            );
-                    })
+                        WriteAgainWhenBusy(() =>
+                        {
+                            using SqliteStore store = fixture.Open();
+                            fixture
+                                .Memory(store)
+                                .CreateClaim(
+                                    TestInstance.Fact("claim " + index),
+                                    TestInstance.User,
+                                    "key-" + index
+                                );
+                        })
+                    )
                 )
+        );
+        report.WriteLine(
+            $"{busyRetries} replays across the 20 writes, after the 5 s wait for the writer"
+        );
+        Assert.True(
+            busyRetries < 10,
+            $"{busyRetries} replays across the 20 writes: the writer is held too long"
         );
         using SqliteStore read = fixture.Open(true);
         Assert.Equal(20, fixture.Memory(read).List().Count);
@@ -163,6 +175,31 @@ public class MemoryTests
             record => Assert.Single(fixture.Memory(read).Explain(record.Id).History)
         );
         Assert.Equal("healthy_with_warnings", new InstanceDoctor().Inspect(fixture.Root).Overall);
+    }
+
+    /// <summary>
+    /// A connection waits 5 s for the writer, then SQLite reports busy (code 5); the CLI answers
+    /// storage_busy and the command is to be run again. On a loaded runner some of 20 writers can
+    /// pass that wait: such a write is run again, three attempts in all. An attempt that fails
+    /// wrote nothing (one transaction), so a replay changes nothing. The replays are counted,
+    /// reported and bounded by the test, so that a writer held too long still shows. The keys of
+    /// this test are all different: it does not test the same key written twice at once.
+    /// </summary>
+    private void WriteAgainWhenBusy(Action write)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                write();
+                return;
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException exception)
+                when (attempt < 3 && exception.SqliteErrorCode == 5)
+            {
+                Interlocked.Increment(ref busyRetries);
+            }
+        }
     }
 
     [Fact]
