@@ -140,6 +140,7 @@ lit le daemon.
 | Variable | Effet |
 |---|---|
 | `SERMOFUR_NO_DAEMON=1` | La CLI n'essaie jamais le daemon |
+| `SERMOFUR_CONNECT_TIMEOUT_MS=<1 à 60000>` | Temps dont le daemon dispose pour répondre au hello avant que la CLI exécute la commande directement (500 si absente ou invalide) ; pour une machine chargée, les tests et le diagnostic |
 | `SERMOFUR_DAEMON_HOME=<dossier>` | Registre, journal et point de connexion sous ce dossier (tests, essais) ; la tâche planifiée de Windows ne peut pas la transmettre, `install` la refuse donc sous Windows |
 
 Les variables relevées à l'installation (`DOTNET_ROOT`, `PATH`, et `SERMOFUR_DAEMON_HOME` là où le
