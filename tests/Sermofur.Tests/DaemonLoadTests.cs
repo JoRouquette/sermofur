@@ -20,6 +20,13 @@ public class DaemonLoadTests(ITestOutputHelper report)
     /// </summary>
     private static readonly TimeSpan TestHelloBound = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Bound of the hellos of the 25-command load test: a hello was seen to pass 5 s on a loaded
+    /// CI runner, cause not established. The slowest one is reported and a hello that does not
+    /// come within this bound fails the test, with the time it waited.
+    /// </summary>
+    private static readonly TimeSpan LoadHelloBound = TimeSpan.FromSeconds(15);
+
     /// <summary>Bound of a call that must end on its own: a regression fails, never hangs.</summary>
     private static readonly TimeSpan CallBound = TimeSpan.FromSeconds(30);
 
@@ -396,10 +403,13 @@ public class DaemonLoadTests(ITestOutputHelper report)
                 new FileOwnership(),
                 ProductVersion.Current,
                 fixture.Root,
-                TestHelloBound,
+                LoadHelloBound,
                 CancellationToken.None
             );
-            Assert.NotNull(client);
+            Assert.True(
+                client is not null,
+                $"probe hello not answered in {hello.ElapsedMilliseconds} ms"
+            );
             slowestProbe = Math.Max(slowestProbe, hello.ElapsedMilliseconds);
             await Task.Delay(20);
         }
@@ -430,10 +440,13 @@ public class DaemonLoadTests(ITestOutputHelper report)
             new FileOwnership(),
             ProductVersion.Current,
             root,
-            TestHelloBound,
+            LoadHelloBound,
             CancellationToken.None
         );
-        Assert.NotNull(client);
+        Assert.True(
+            client is not null,
+            $"command hello not answered in {hello.ElapsedMilliseconds} ms"
+        );
         long welcomed = hello.ElapsedMilliseconds;
         return (await client.RunAsync(argv, CancellationToken.None), welcomed);
     }
