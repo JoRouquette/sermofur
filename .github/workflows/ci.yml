@@ -465,7 +465,8 @@ jobs:
           # An attestation binds the bytes, not the name: the assets must be the three archives
           # of this version, listed exactly in SHA256SUMS.
           version="${TAG#v}"
-          # The installers verify the archives offline against this bundle: it must be there.
+          # The installers verify the archives against this bundle and the signature roots pinned in
+          # rust/dist/trusted-root.jsonl, with no service called: the bundle must be there.
           if ! grep -qx "attestations-$version.jsonl" <<< "$names"; then
             echo "::error::$TAG carries SHA256SUMS but no attestations-$version.jsonl: the installers need it. To repair, delete SHA256SUMS from the Release, then republish the tag."
             exit 1
@@ -526,9 +527,10 @@ jobs:
             artifacts/rust/smf-*
             artifacts/rust/SHA256SUMS
       - name: Keep the attestation bundle next to the archives
-        # The installers check an archive against this file, offline, with `gh attestation verify
-        # --bundle`: it carries the signature of this workflow on main and cannot be forged for
-        # another archive. Its name does not start with `smf-`, so the checks above ignore it.
+        # The installers check an archive against this file with `gh attestation verify --bundle`
+        # and the signature roots pinned in rust/dist/trusted-root.jsonl, so no service is called:
+        # it carries the signature of this workflow on main and cannot be forged for another
+        # archive. Its name does not start with `smf-`, so the checks above ignore it.
         if: steps.existing.outputs.done != 'true'
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
