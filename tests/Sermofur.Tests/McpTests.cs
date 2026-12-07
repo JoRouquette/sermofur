@@ -42,6 +42,7 @@ public class McpTests
             Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
             Assert.False(tool.Description.Length == 0);
         }
+        await WaitForDaemonAsync(client);
         CallToolResult claim = await client.CallToolAsync(
             "sermofur_claim",
             new Dictionary<string, object?> { ["text"] = "Billing paginates with offsets" }
@@ -417,6 +418,29 @@ public class McpTests
                 ClientInfo = new Implementation { Name = "Claude Code Test", Version = "1.0" },
             }
         );
+    }
+
+    /// <summary>
+    /// Reads the status until the bridge has reached the daemon: the bridge gives its hello 500 ms,
+    /// which a loaded runner can exceed on the first call. A read changes nothing, and the bridge
+    /// has sent nothing when it answers daemon_unavailable, so asking again is safe. Any other
+    /// error fails at once.
+    /// </summary>
+    private static async Task WaitForDaemonAsync(McpClient client)
+    {
+        string last = "";
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            CallToolResult status = await client.CallToolAsync("sermofur_status");
+            if (status.IsError != true)
+            {
+                return;
+            }
+            last = Text(status);
+            Assert.StartsWith("daemon_unavailable:", last);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+        Assert.Fail($"The bridge did not reach the daemon in 10 attempts: {last}");
     }
 
     private static string Text(CallToolResult result) =>

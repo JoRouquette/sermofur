@@ -42,6 +42,8 @@ jobs:
     name: build (${{ matrix.os }})
     if: github.event_name != 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
+    # Whole-job ceiling, above 3 test attempts, the waits between them, the restore and the build.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -318,6 +320,8 @@ jobs:
     needs: package
     if: always() && needs.package.result == 'success'
     runs-on: ubuntu-latest
+    # Above 3 pushes of 10 minutes and the waits between them (about 32 minutes at worst).
+    timeout-minutes: 40
     environment: nuget
     concurrency:
       group: publish

@@ -14,7 +14,13 @@ public sealed class CliRouter(TextWriter output, TextWriter error, TimeSpan? ans
     /// <summary>Set to 1 to never try the daemon (diagnosis).</summary>
     public const string NoDaemonVariable = "SERMOFUR_NO_DAEMON";
 
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// Milliseconds, from 1 to 60000, that the hello of the daemon may take before the command
+    /// runs directly (500 when unset or invalid). For a loaded machine, tests and diagnosis.
+    /// </summary>
+    public const string ConnectTimeoutVariable = "SERMOFUR_CONNECT_TIMEOUT_MS";
+
+    private static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromMilliseconds(500);
 
     private readonly TimeSpan answerTimeout = answerTimeout ?? DaemonLimits.Default.ClientTimeout;
 
@@ -82,6 +88,16 @@ public sealed class CliRouter(TextWriter output, TextWriter error, TimeSpan? ans
         WriteError(code, answer.Message ?? code, json);
         return answer.ExitCode ?? 3;
     }
+
+    private static TimeSpan ConnectTimeout() =>
+        int.TryParse(
+            Environment.GetEnvironmentVariable(ConnectTimeoutVariable),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out int milliseconds
+        ) && milliseconds is >= 1 and <= 60000
+            ? TimeSpan.FromMilliseconds(milliseconds)
+            : DefaultConnectTimeout;
 
     /// <summary>
     /// Commands that never run in the daemon, whoever sends them: help, version, empty,
@@ -155,7 +171,7 @@ public sealed class CliRouter(TextWriter output, TextWriter error, TimeSpan? ans
                     owners,
                     ProductVersion.Current,
                     workingDirectory,
-                    ConnectTimeout,
+                    ConnectTimeout(),
                     CancellationToken.None
                 )
                 .GetAwaiter()

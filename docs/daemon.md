@@ -134,6 +134,7 @@ terminal; `smf daemon status` names the registry file the daemon reads.
 | Variable | Effect |
 |---|---|
 | `SERMOFUR_NO_DAEMON=1` | The CLI never tries the daemon |
+| `SERMOFUR_CONNECT_TIMEOUT_MS=<1 to 60000>` | Time the daemon may take to answer the hello before the CLI runs the command directly (500 when unset or invalid); for a loaded machine, tests and diagnosis |
 | `SERMOFUR_DAEMON_HOME=<folder>` | Registry, journal and endpoint under this folder (tests, trials); the Windows scheduled task cannot carry it, so `install` refuses it there |
 
 The variables recorded at install (`DOTNET_ROOT`, `PATH`, and `SERMOFUR_DAEMON_HOME` where the
