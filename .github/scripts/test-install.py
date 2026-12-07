@@ -8,10 +8,13 @@ The server mimics GitHub Releases: /latest redirects to /tag/v<version>, and
 here. Scenarios: install by tag and update in place to the latest Release, a wrong checksum and a
 missing line (both must fail and install nothing), then the attestation: a valid one, one for another
 archive, a missing one, no gh or a gh without the attestation command (warning, or refusal with
-SMF_REQUIRE_ATTESTATION=1), SMF_SKIP_ATTESTATION=1, both switches together, and (Linux, macOS) an
-attested older release renamed as the requested one, refused on the version the binary reports.
+SMF_REQUIRE_ATTESTATION=1), SMF_SKIP_ATTESTATION=1, both switches together, signature roots that
+cannot be downloaded or empty (refused), and (Linux, macOS) an attested older release renamed as the
+requested one, refused on the version the binary reports.
+The signature roots come from rust/dist/trusted-root.jsonl, served here as SMF_TRUSTED_ROOT_URL.
 `gh` is a stand-in (`python test-install.py --gh ...`): it accepts an
-archive only if its sha256 is listed in the bundle, which exercises the installers' control flow;
+archive only if its sha256 is listed in the bundle and it was given a non-empty root file through
+--custom-trusted-root, which exercises the installers' control flow;
 the real `gh attestation verify` is proven by the first real release. Standard library only; used
 by the `install-rust` job of ci.yml.
 """
@@ -28,6 +31,7 @@ import tempfile
 import threading
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT_FILE = ROOT / "rust" / "dist" / "trusted-root.jsonl"
 WINDOWS = os.name == "nt"
 
 
@@ -37,7 +41,7 @@ def fake_gh(args):
         print("fake gh: unexpected command", args, file=sys.stderr)
         return 2
     if args[2:] == ["--help"]:  # the installers probe for the command first
-        print("Usage: gh attestation verify")
+        print("Usage: gh attestation verify [--custom-trusted-root file]")
         return 0
     archive, bundle = pathlib.Path(args[2]), pathlib.Path(args[args.index("--bundle") + 1])
     # The values the installers must pass, copied from the `existing` step of package-rust-release.
@@ -52,6 +56,14 @@ def fake_gh(args):
             return 2
     if "--deny-self-hosted-runners" not in args:
         print("fake gh: --deny-self-hosted-runners is missing", file=sys.stderr)
+        return 2
+    # Without it, the real gh asks the network for the roots: the installers must pin them.
+    if "--custom-trusted-root" not in args:
+        print("fake gh: --custom-trusted-root is missing", file=sys.stderr)
+        return 2
+    root = pathlib.Path(args[args.index("--custom-trusted-root") + 1])
+    if not root.is_file() or not root.read_text().startswith('{"mediaType"'):
+        print("fake gh: --custom-trusted-root is not a trusted root file", file=sys.stderr)
         return 2
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     if digest in bundle.read_text().split():
@@ -106,6 +118,8 @@ def serve(dist, tag, state):
                 data = b"release page"
             elif self.path == f"/download/{tag}/SHA256SUMS":
                 data = state["sums"].encode()
+            elif self.path == "/trusted-root.jsonl":
+                data = None if state["root"] is None else state["root"].encode()
             elif self.path == f"/download/{tag}/attestations-{tag[1:]}.jsonl":
                 data = None if state["bundle"] is None else state["bundle"].encode()
             elif self.path.startswith(f"/download/{tag}/"):
@@ -127,7 +141,7 @@ def serve(dist, tag, state):
 
 def install(url, folder, tag, gh, extra=None):
     env = dict(os.environ, SMF_RELEASES_URL=url, SMF_INSTALL_DIR=str(folder), SMF_NO_MODIFY_PATH="1",
-               SMF_GH=str(gh))
+               SMF_GH=str(gh), SMF_TRUSTED_ROOT_URL=f"{url}/trusted-root.jsonl")
     for name in ("SMF_VERSION", "SMF_REQUIRE_ATTESTATION", "SMF_SKIP_ATTESTATION"):
         env.pop(name, None)
     env.update(extra or {})
@@ -153,7 +167,7 @@ def main():
     archives = sorted(dist.glob("smf-*"))
     good = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in archives)
     attested = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}\n" for f in archives)
-    state = {"sums": good, "bundle": attested}
+    state = {"sums": good, "bundle": attested, "root": ROOT_FILE.read_text()}
     server = serve(dist, tag, state)
     url = f"http://127.0.0.1:{server.server_address[1]}"
     exe = "smf.exe" if WINDOWS else "smf"
@@ -177,7 +191,8 @@ def main():
             if code == 0 and (folder / exe).is_file():
                 printed = subprocess.run([str(folder / exe), "--version"], capture_output=True,
                                          text=True).stdout.strip()
-            check(name, code == 0 and printed == f"Sermofur {version}" and "attestation verified" in output)
+            check(name, code == 0 and printed == f"Sermofur {version}" and "attestation verified" in output
+                  and "read from SMF_TRUSTED_ROOT_URL" in output)
 
         # Refusals must install nothing. Each case: name, sums, bundle, gh, extra env, reason.
         wrong = "".join(f"{'0' * 64}  {line.split()[1]}\n" for line in good.splitlines())
@@ -195,6 +210,15 @@ def main():
             folder = scratch / name.replace(" ", "-")
             code, output = install(url, folder, tag, gh_used, extra)
             check(name, code != 0 and reason in output and not (folder / exe).exists())
+
+        # The signature roots are pinned in the repo: if they cannot be read, nothing is installed.
+        state["sums"], state["bundle"] = good, attested
+        for name, root in (("missing signature roots refused", None), ("empty signature roots refused", "")):
+            state["root"] = root
+            folder = scratch / name.replace(" ", "-")
+            code, output = install(url, folder, tag, gh)
+            check(name, code != 0 and "signature roots" in output and not (folder / exe).exists())
+        state["root"] = ROOT_FILE.read_text()
 
         # Accepted on the checksum alone, with a warning: no gh, or an explicit skip.
         for name, bundle, gh_used, extra, reason in (
@@ -224,12 +248,24 @@ def main():
             (old_gh / "gh").write_text("#!/bin/sh\nexit 1\n")
             (old_gh / "gh").chmod(0o755)
         old_gh = old_gh / ("gh.cmd" if WINDOWS else "gh")
-        for name, extra, ok, reason in (
-            ("old gh installs on the checksum with a warning", {}, True, "too old"),
-            ("old gh refused when required", {"SMF_REQUIRE_ATTESTATION": "1"}, False, "attestation command"),
+        # A gh that has `attestation verify` but not --custom-trusted-root counts as absent too.
+        no_root_gh = scratch / "no-root-gh-bin"
+        no_root_gh.mkdir()
+        if WINDOWS:
+            (no_root_gh / "gh.cmd").write_text("@echo off\r\necho Usage: gh attestation verify\r\nexit /b 0\r\n")
+        else:
+            (no_root_gh / "gh").write_text('#!/bin/sh\necho "Usage: gh attestation verify"\n')
+            (no_root_gh / "gh").chmod(0o755)
+        no_root_gh = no_root_gh / ("gh.cmd" if WINDOWS else "gh")
+        for name, gh_used, extra, ok, reason in (
+            ("old gh installs on the checksum with a warning", old_gh, {}, True, "too old"),
+            ("old gh refused when required", old_gh, {"SMF_REQUIRE_ATTESTATION": "1"}, False, "attestation command"),
+            ("gh without trusted root option installs with a warning", no_root_gh, {}, True, "too old"),
+            ("gh without trusted root option refused when required", no_root_gh,
+             {"SMF_REQUIRE_ATTESTATION": "1"}, False, "--custom-trusted-root"),
         ):
             folder = scratch / name.replace(" ", "-")
-            code, output = install(url, folder, tag, old_gh, extra)
+            code, output = install(url, folder, tag, gh_used, extra)
             check(name, (code == 0) == ok and reason in output and (folder / exe).exists() == ok)
 
         # An attested older release renamed as this one: the attestation passes (it binds bytes,
@@ -240,7 +276,7 @@ def main():
             files = sorted(replay.glob("smf-*"))
             sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
             bundle = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}\n" for f in files)
-            replay_server = serve(replay, tag, {"sums": sums, "bundle": bundle})
+            replay_server = serve(replay, tag, {"sums": sums, "bundle": bundle, "root": ROOT_FILE.read_text()})
             folder = scratch / "version-replay"
             code, output = install(f"http://127.0.0.1:{replay_server.server_address[1]}", folder, tag, gh)
             check("version replay refused", code != 0 and "reports" in output and not (folder / exe).exists())

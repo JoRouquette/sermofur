@@ -6,14 +6,16 @@
 #
 # Without a tag (parameter or SMF_VERSION), the latest Release is installed. The archive is
 # checked against the SHA256SUMS of the same Release, then, when `gh` is installed, against its
-# provenance attestation (signed by ci.yml on main, read from the Release and verified offline);
-# any failure stops the install before anything is written. Without a usable `gh`, only the
+# provenance attestation (signed by ci.yml on main, read from the Release, checked against the
+# signature roots of rust/dist/trusted-root.jsonl on main, so gh calls no service); any failure
+# stops the install before anything is written. Without a usable `gh`, only the
 # checksum is checked, and a warning says so. The version the binary reports must also equal the
 # tag. The two SMF_*_ATTESTATION switches together are refused. No administrator rights: the
 # folder is added to the user PATH.
 # Environment:
 #   SMF_INSTALL_DIR          target folder (default: %LOCALAPPDATA%\Programs\smf\bin)
 #   SMF_RELEASES_URL         releases base (default: https://github.com/JoRouquette/sermofur/releases)
+#   SMF_TRUSTED_ROOT_URL     signature roots for gh (default: https://raw.githubusercontent.com/JoRouquette/sermofur/main/rust/dist/trusted-root.jsonl)
 #   SMF_NO_MODIFY_PATH       set to 1 to leave the user PATH unchanged
 #   SMF_REQUIRE_ATTESTATION  set to 1 to refuse the install when gh is missing
 #   SMF_SKIP_ATTESTATION     set to 1 to install on the checksum alone (offline gh, no login), with a warning
@@ -83,16 +85,19 @@ function Install-Smf([string]$Tag) {
         # Provenance: the checksum comes from the same Release, so whoever can write to the
         # Release can replace both. The attestation bundle is signed by ci.yml on main and cannot
         # be forged for another archive; `gh` checks it against the archive just downloaded, with the
-        # bundle read from the Release (the signature roots are fetched by gh). An attestation binds
-        # bytes, not a version: the version the binary reports is compared with the tag below.
+        # bundle read from the Release. The signature roots do not come from the Release, whose writers
+        # could replace them too: they come from rust/dist/trusted-root.jsonl on main, where this
+        # installer itself comes from. A root that Sigstore has rotated makes the verification fail and
+        # the install refuses: refresh the file (docs/release.md). An attestation binds bytes, not a
+        # version: the version the binary reports is compared with the tag below.
         $repo = 'JoRouquette/sermofur'
         $gh = if ($env:SMF_GH) { $env:SMF_GH } else { 'gh' }
-        # A gh without the attestation command counts as absent.
+        # A gh without the attestation command, or without --custom-trusted-root, counts as absent.
         $ghUsable = $false
         if (Get-Command $gh -ErrorAction SilentlyContinue) {
             $ErrorActionPreference = 'Continue'
-            & $gh attestation verify --help 2>&1 | Out-Null
-            $ghUsable = ($LASTEXITCODE -eq 0)
+            $ghHelp = (& $gh attestation verify --help 2>&1 | Out-String)
+            $ghUsable = ($LASTEXITCODE -eq 0) -and ($ghHelp -match '--custom-trusted-root')
             $ErrorActionPreference = 'Stop'
         }
         if ($env:SMF_SKIP_ATTESTATION -eq '1' -and $env:SMF_REQUIRE_ATTESTATION -eq '1') {
@@ -106,12 +111,27 @@ function Install-Smf([string]$Tag) {
             } catch {
                 throw "install.ps1: the Release $Tag carries no attestation ($bundle): nothing installed"
             }
+            $defaultRoot = 'https://raw.githubusercontent.com/JoRouquette/sermofur/main/rust/dist/trusted-root.jsonl'
+            $rootUrl = if ($env:SMF_TRUSTED_ROOT_URL) { $env:SMF_TRUSTED_ROOT_URL } else { $defaultRoot }
+            if ($rootUrl -ne $defaultRoot) {
+                Write-Warning "install.ps1: signature roots read from SMF_TRUSTED_ROOT_URL ($rootUrl), not from the pinned file of the repository."
+            }
+            $rootFile = 'trusted-root.jsonl'
+            try {
+                Invoke-WebRequest -Uri $rootUrl -OutFile (Join-Path $tmp $rootFile) -UseBasicParsing
+            } catch {
+                throw "install.ps1: cannot download the signature roots ($rootUrl): nothing installed"
+            }
+            if ((Get-Item -LiteralPath (Join-Path $tmp $rootFile)).Length -eq 0) {
+                throw "install.ps1: the signature roots ($rootUrl) are empty: nothing installed"
+            }
             # Windows PowerShell 5.1 turns a native command's stderr into a terminating error
             # under 'Stop': read the exit code instead.
             $ErrorActionPreference = 'Continue'
             $ghOutput = & $gh attestation verify (Join-Path $tmp $archive) --repo $repo `
                 --signer-workflow "$repo/.github/workflows/ci.yml" --source-ref refs/heads/main `
-                --deny-self-hosted-runners --bundle (Join-Path $tmp $bundle) 2>&1
+                --deny-self-hosted-runners --custom-trusted-root (Join-Path $tmp $rootFile) `
+                --bundle (Join-Path $tmp $bundle) 2>&1
             $ghExit = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
             if ($ghExit -ne 0) {
@@ -120,9 +140,9 @@ function Install-Smf([string]$Tag) {
             }
             Write-Host "install.ps1: attestation verified for $archive"
         } elseif ($env:SMF_REQUIRE_ATTESTATION -eq '1') {
-            throw 'install.ps1: a gh with the attestation command is required (SMF_REQUIRE_ATTESTATION=1): nothing installed'
+            throw 'install.ps1: a gh with the attestation command is required (SMF_REQUIRE_ATTESTATION=1; it must support --custom-trusted-root): nothing installed'
         } else {
-            Write-Warning 'install.ps1: gh not found or too old (no attestation command), so only the checksum of the same Release was verified; install a recent gh to verify the provenance.'
+            Write-Warning 'install.ps1: gh not found or too old (no attestation command, or no --custom-trusted-root), so only the checksum of the same Release was verified; install a recent gh to verify the provenance.'
         }
 
         Expand-Archive -LiteralPath (Join-Path $tmp $archive) -DestinationPath (Join-Path $tmp 'x')
