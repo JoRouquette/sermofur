@@ -28,19 +28,15 @@ public class RecallTests
 
         RecallAnswer answer = fixture.Recall(store).Recall("CACHE déploiement");
         Assert.Equal(3, answer.Results.Count);
-        Assert.All(
-            answer.Results,
-            result =>
-            {
-                Assert.Equal("workspace", result.ScopeId);
-                Assert.True(result.Applicable);
-                Assert.NotEmpty(result.Excerpt);
-                Assert.NotEmpty(result.MatchedTerms);
-            }
-        );
-        Assert.All(
-            answer.Results.Where(r => r.Kind == "claim"),
-            result => Assert.NotNull(result.Confidence)
+        Assert.All(answer.Results, result =>
+        {
+            Assert.Equal("workspace", result.ScopeId);
+            Assert.True(result.Applicable);
+            Assert.NotEmpty(result.Excerpt);
+            Assert.NotEmpty(result.MatchedTerms);
+        });
+        Assert.All(answer.Results.Where(r => r.Kind == "claim"), result =>
+            Assert.NotNull(result.Confidence)
         );
         Assert.Equal(
             answer.Results.Select(r => r.Id),

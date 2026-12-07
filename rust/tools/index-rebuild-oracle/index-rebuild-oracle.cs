@@ -155,8 +155,8 @@ void Source(
     int revision = 1
 )
 {
-    string stored =
-        hash ?? (path is not null && File.Exists(Path.Combine(root, path)) ? Hash(path) : "");
+    string stored = hash
+        ?? (path is not null && File.Exists(Path.Combine(root, path)) ? Hash(path) : "");
     Create(
         new MemoryRecord(
             Id(id),
@@ -339,146 +339,128 @@ void Rebuild(string scope, string? failing = null)
 
 // SourceTests.IndexRebuildRestoresADesynchronizedIndex, with every kind of record: claims and
 // RETEX indexed whatever their status, evidence never, a source read again.
-Scenario(
-    "desynchronized",
-    () =>
-    {
-        Claim(1, "workspace", "le cache chaud");
-        Claim(2, "workspace", "un claim invalidé", KnowledgeStatus.Invalidated);
-        Retex(3, "workspace", "panne");
-        Write("doc.md", "cache chaud\n\nsecond paragraphe");
-        Source(4, "workspace", "doc.md");
-        Evidence(5, 1, "workspace", 4);
-        Sql("DELETE FROM search");
-        Rebuild("workspace");
-        Rebuild("workspace");
-        Sql(
-            "INSERT INTO search(object_id,scope_id,kind,passage,length,text) VALUES('x','workspace','claim',0,1,'orphelin')"
-        );
-        Rebuild("workspace");
-    }
-);
+Scenario("desynchronized", () =>
+{
+    Claim(1, "workspace", "le cache chaud");
+    Claim(2, "workspace", "un claim invalidé", KnowledgeStatus.Invalidated);
+    Retex(3, "workspace", "panne");
+    Write("doc.md", "cache chaud\n\nsecond paragraphe");
+    Source(4, "workspace", "doc.md");
+    Evidence(5, 1, "workspace", 4);
+    Sql("DELETE FROM search");
+    Rebuild("workspace");
+    Rebuild("workspace");
+    Sql(
+        "INSERT INTO search(object_id,scope_id,kind,passage,length,text) VALUES('x','workspace','claim',0,1,'orphelin')"
+    );
+    Rebuild("workspace");
+});
 
 // SourceTests.IndexRebuildReadsEverySourceAgainAndCountsOnlyVisibleObjects, plus a project
 // below a client: its objects are not visible from the client, nor the client's from it.
-Scenario(
-    "visible_counts",
-    () =>
-    {
-        AddScope("a", ScopeKind.Client, "workspace", "a");
-        AddScope("b", ScopeKind.Client, "workspace", "b");
-        AddScope("p", ScopeKind.Project, "a", "a/p");
-        Write("a/a.md", "texte de a");
-        Source(10, "a", "a/a.md");
-        Write("b/b.md", "texte de b");
-        Source(20, "b", "b/b.md");
-        Claim(21, "b", "claim de b");
-        Write("a/p/p.md", "texte de p");
-        Source(30, "p", "a/p/p.md");
-        Claim(31, "p", "claim de p");
-        Retex(32, "workspace", "commun");
-        Write("b/b.md", "texte de b modifié");
-        Write("a/p/p.md", "texte de p modifié");
-        Rebuild("a");
-        Rebuild("b");
-        Write("a/a.md", "texte de a modifié");
-        Write("b/b.md", "texte de b modifié encore");
-        Rebuild("workspace");
-        Write("a/a.md", "texte de a revu");
-        Rebuild("p");
-        Rebuild("p");
-    }
-);
+Scenario("visible_counts", () =>
+{
+    AddScope("a", ScopeKind.Client, "workspace", "a");
+    AddScope("b", ScopeKind.Client, "workspace", "b");
+    AddScope("p", ScopeKind.Project, "a", "a/p");
+    Write("a/a.md", "texte de a");
+    Source(10, "a", "a/a.md");
+    Write("b/b.md", "texte de b");
+    Source(20, "b", "b/b.md");
+    Claim(21, "b", "claim de b");
+    Write("a/p/p.md", "texte de p");
+    Source(30, "p", "a/p/p.md");
+    Claim(31, "p", "claim de p");
+    Retex(32, "workspace", "commun");
+    Write("b/b.md", "texte de b modifié");
+    Write("a/p/p.md", "texte de p modifié");
+    Rebuild("a");
+    Rebuild("b");
+    Write("a/a.md", "texte de a modifié");
+    Write("b/b.md", "texte de b modifié encore");
+    Rebuild("workspace");
+    Write("a/a.md", "texte de a revu");
+    Rebuild("p");
+    Rebuild("p");
+});
 
 // Every transition of a source read again, under the system actor.
-Scenario(
-    "transitions",
-    () =>
-    {
-        Write("same.md", "inchangé");
-        Source(1, "workspace", "same.md");
-        Write("changed.md", "avant");
-        Source(2, "workspace", "changed.md");
-        Write("changed.md", "après");
-        Write("gone.md", "bientôt parti");
-        Source(3, "workspace", "gone.md");
-        Remove("gone.md");
-        Write("back.md", "de retour");
-        Source(4, "workspace", "back.md", SourceStatus.Missing, hash: "0000");
-        Source(5, "workspace", "still-missing.md", SourceStatus.Missing, hash: "0000");
-        Write("empty.md", "  \n ");
-        Source(6, "workspace", "empty.md", hash: "abcd");
-        Bytes("binary.md", [0x41, 0x00, 0x42]);
-        Source(7, "workspace", "binary.md", SourceStatus.Rejected, SourceRejection.Binary, "abcd");
-        Bytes("latin1.md", [0x63, 0x61, 0x66, 0xE9]);
-        Source(8, "workspace", "latin1.md", hash: "abcd");
-        Fill("large.md", 1024 * 1024 + 1);
-        Source(9, "workspace", "large.md", hash: "abcd");
-        Mkdir("folder.md");
-        Source(10, "workspace", "folder.md", hash: "abcd");
-        Source(11, "workspace", ".sermofur/memory.db", hash: "abcd");
-        Source(12, "workspace", "../outside.md", hash: "abcd");
-        Write("bom.md", "﻿avec BOM");
-        Source(13, "workspace", "bom.md", SourceStatus.Rejected, SourceRejection.Empty, "abcd");
-        Write("revised.md", "révisé");
-        Source(14, "workspace", "revised.md", revision: 4);
-        Write("long.md", "premier\n\n" + new string('x', 2500) + "\n\nfin");
-        Source(15, "workspace", "long.md", hash: "abcd");
-        Rebuild("workspace");
-        Rebuild("workspace");
-    }
-);
+Scenario("transitions", () =>
+{
+    Write("same.md", "inchangé");
+    Source(1, "workspace", "same.md");
+    Write("changed.md", "avant");
+    Source(2, "workspace", "changed.md");
+    Write("changed.md", "après");
+    Write("gone.md", "bientôt parti");
+    Source(3, "workspace", "gone.md");
+    Remove("gone.md");
+    Write("back.md", "de retour");
+    Source(4, "workspace", "back.md", SourceStatus.Missing, hash: "0000");
+    Source(5, "workspace", "still-missing.md", SourceStatus.Missing, hash: "0000");
+    Write("empty.md", "  \n ");
+    Source(6, "workspace", "empty.md", hash: "abcd");
+    Bytes("binary.md", [0x41, 0x00, 0x42]);
+    Source(7, "workspace", "binary.md", SourceStatus.Rejected, SourceRejection.Binary, "abcd");
+    Bytes("latin1.md", [0x63, 0x61, 0x66, 0xE9]);
+    Source(8, "workspace", "latin1.md", hash: "abcd");
+    Fill("large.md", 1024 * 1024 + 1);
+    Source(9, "workspace", "large.md", hash: "abcd");
+    Mkdir("folder.md");
+    Source(10, "workspace", "folder.md", hash: "abcd");
+    Source(11, "workspace", ".sermofur/memory.db", hash: "abcd");
+    Source(12, "workspace", "../outside.md", hash: "abcd");
+    Write("bom.md", "﻿avec BOM");
+    Source(13, "workspace", "bom.md", SourceStatus.Rejected, SourceRejection.Empty, "abcd");
+    Write("revised.md", "révisé");
+    Source(14, "workspace", "revised.md", revision: 4);
+    Write("long.md", "premier\n\n" + new string('x', 2500) + "\n\nfin");
+    Source(15, "workspace", "long.md", hash: "abcd");
+    Rebuild("workspace");
+    Rebuild("workspace");
+});
 
 // SourceTests.IndexRebuildDropsALostSourceAndRollsBackOnFailure: a failure on either source
 // rolls back the change of the other one, then the lost source is dropped.
-Scenario(
-    "lost_and_rollback",
-    () =>
-    {
-        Write("kept.md", "texte conservé");
-        Source(1, "workspace", "kept.md");
-        Write("lost.md", "texte perdu");
-        Source(2, "workspace", "lost.md");
-        Claim(3, "workspace", "un claim");
-        Write("kept.md", "texte conservé et révisé");
-        Sql("DELETE FROM search WHERE kind='claim'");
-        Rebuild("workspace", "lost.md");
-        Rebuild("workspace", "kept.md");
-        Remove("lost.md");
-        Rebuild("workspace");
-        Rebuild("workspace");
-    }
-);
+Scenario("lost_and_rollback", () =>
+{
+    Write("kept.md", "texte conservé");
+    Source(1, "workspace", "kept.md");
+    Write("lost.md", "texte perdu");
+    Source(2, "workspace", "lost.md");
+    Claim(3, "workspace", "un claim");
+    Write("kept.md", "texte conservé et révisé");
+    Sql("DELETE FROM search WHERE kind='claim'");
+    Rebuild("workspace", "lost.md");
+    Rebuild("workspace", "kept.md");
+    Remove("lost.md");
+    Rebuild("workspace");
+    Rebuild("workspace");
+});
 
 // The projections are written after the commit: a failure leaves the rebuild done and answers
 // projection_pending for the first changed source.
-Scenario(
-    "projection_pending",
-    () =>
-    {
-        Write("one.md", "un");
-        Source(1, "workspace", "one.md", hash: "abcd");
-        Write("two.md", "deux");
-        Source(2, "workspace", "two.md", hash: "abcd");
-        Rmdir(".sermofur/records");
-        Write(".sermofur/records", "un fichier à la place du dossier");
-        Rebuild("workspace");
-        Remove(".sermofur/records");
-        Rebuild("workspace");
-    }
-);
+Scenario("projection_pending", () =>
+{
+    Write("one.md", "un");
+    Source(1, "workspace", "one.md", hash: "abcd");
+    Write("two.md", "deux");
+    Source(2, "workspace", "two.md", hash: "abcd");
+    Rmdir(".sermofur/records");
+    Write(".sermofur/records", "un fichier à la place du dossier");
+    Rebuild("workspace");
+    Remove(".sermofur/records");
+    Rebuild("workspace");
+});
 
 // An empty instance, and a source without path (altered base only).
-Scenario(
-    "empty_and_altered",
-    () =>
-    {
-        Rebuild("workspace");
-        Write("doc.md", "texte");
-        Source(1, "workspace", null, hash: "abcd");
-        Rebuild("workspace");
-    }
-);
+Scenario("empty_and_altered", () =>
+{
+    Rebuild("workspace");
+    Write("doc.md", "texte");
+    Source(1, "workspace", null, hash: "abcd");
+    Rebuild("workspace");
+});
 
 store = null!;
 JsonObject result = new()

@@ -118,9 +118,8 @@ public class DoctorTests
             Path.Combine(fixture.Root, ".sermofur", "instance.json"),
             RecordJson.Write(config)
         );
-        Assert.Contains(
-            new InstanceDoctor().Inspect(fixture.Root).Checks,
-            c => c.Status == "error" && c.Detail == "instance_mismatch"
+        Assert.Contains(new InstanceDoctor().Inspect(fixture.Root).Checks, c =>
+            c.Status == "error" && c.Detail == "instance_mismatch"
         );
     }
 }

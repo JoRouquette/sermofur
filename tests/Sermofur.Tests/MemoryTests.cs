@@ -170,9 +170,8 @@ public class MemoryTests(ITestOutputHelper report)
         );
         using SqliteStore read = fixture.Open(true);
         Assert.Equal(20, fixture.Memory(read).List().Count);
-        Assert.All(
-            fixture.Memory(read).List(),
-            record => Assert.Single(fixture.Memory(read).Explain(record.Id).History)
+        Assert.All(fixture.Memory(read).List(), record =>
+            Assert.Single(fixture.Memory(read).Explain(record.Id).History)
         );
         Assert.Equal("healthy_with_warnings", new InstanceDoctor().Inspect(fixture.Root).Overall);
     }

@@ -84,8 +84,8 @@ public sealed class ToolArguments(IReadOnlyDictionary<string, string> values)
     )
     {
         Dictionary<string, string> values = [];
-        IReadOnlyDictionary<string, JsonElement> given =
-            arguments ?? new Dictionary<string, JsonElement>();
+        IReadOnlyDictionary<string, JsonElement> given = arguments
+            ?? new Dictionary<string, JsonElement>();
         foreach (string name in given.Keys)
         {
             if (!fields.Any(field => field.Name == name))

@@ -51,9 +51,8 @@ public class HardeningTests
             fixture.Manager.ReadConfiguration(fixture.Root)
         );
         Assert.Equal(("invalid_instance", 3), (refusal.Code, refusal.ExitCode));
-        Assert.Contains(
-            new InstanceDoctor().Inspect(fixture.Root).Checks,
-            check => check.Name == "instance" && check.Detail == "invalid_instance"
+        Assert.Contains(new InstanceDoctor().Inspect(fixture.Root).Checks, check =>
+            check.Name == "instance" && check.Detail == "invalid_instance"
         );
     }
 

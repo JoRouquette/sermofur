@@ -562,25 +562,21 @@ public sealed class DaemonCommands(
             paths,
             ProductVersion.Current,
             new CliCommandExecutor(),
-            new ServingGate(
-                new InstanceRegistry(paths.RegistryFile),
-                refused: code => log.Write("not_served", code)
+            new ServingGate(new InstanceRegistry(paths.RegistryFile), refused: code =>
+                log.Write("not_served", code)
             ),
             log,
             owners
         );
         using CancellationTokenSource stop = new CancellationTokenSource();
         // The first signal drains the started commands; a second one ends the process at once.
-        using IDisposable signals = SignalStop.Register(
-            stop,
-            () =>
-            {
-                log.Write("draining");
-                error?.WriteLine(
-                    "smf: finishing the running commands; a second Ctrl+C or SIGTERM stops at once."
-                );
-            }
-        );
+        using IDisposable signals = SignalStop.Register(stop, () =>
+        {
+            log.Write("draining");
+            error?.WriteLine(
+                "smf: finishing the running commands; a second Ctrl+C or SIGTERM stops at once."
+            );
+        });
         // One line, even in JSON: a supervisor or a test reads it as the signal of readiness.
         server.Listening += () =>
             output.WriteLine(

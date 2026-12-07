@@ -395,18 +395,14 @@ public class ServiceTests
         child.Environment[DaemonPaths.HomeVariable] = home;
         DaemonLog log = new DaemonLog(Path.Combine(home, "supervisor.log"));
         using CancellationTokenSource stop = new CancellationTokenSource();
-        Supervisor supervisor = new Supervisor(
-            child,
-            log,
-            async () =>
+        Supervisor supervisor = new Supervisor(child, log, async () =>
+        {
+            await using DaemonClient? client = await Connect(paths);
+            if (client is not null)
             {
-                await using DaemonClient? client = await Connect(paths);
-                if (client is not null)
-                {
-                    await client.ShutdownAsync(CancellationToken.None);
-                }
+                await client.ShutdownAsync(CancellationToken.None);
             }
-        );
+        });
         Task<int> supervising = Task.Run(() => supervisor.Run(stop.Token));
         try
         {

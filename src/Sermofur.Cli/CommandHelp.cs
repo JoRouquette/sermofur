@@ -597,8 +597,8 @@ public static class CommandHelp
         {
             return null;
         }
-        CommandTopic? topic =
-            (words.Count > 1 ? Topic($"{words[0]} {words[1]}") : null) ?? Topic(words[0]);
+        CommandTopic? topic = (words.Count > 1 ? Topic($"{words[0]} {words[1]}") : null)
+            ?? Topic(words[0]);
         if (topic is not null)
         {
             return Command(topic);

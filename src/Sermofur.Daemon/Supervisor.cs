@@ -77,8 +77,7 @@ public sealed class Supervisor(
         while (true)
         {
             Stopwatch alive = Stopwatch.StartNew();
-            using Process daemon =
-                Process.Start(child)
+            using Process daemon = Process.Start(child)
                 ?? throw new InvalidOperationException("The daemon process did not start.");
             if (OperatingSystem.IsWindows())
             {

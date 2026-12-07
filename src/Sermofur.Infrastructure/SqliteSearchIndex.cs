@@ -30,8 +30,8 @@ internal static class SqliteSearchIndex
     )
     {
         // One tokenizer per batch: its temporary tables are created once.
-        SqliteTokenizer tokenizer =
-            shared ?? new SqliteTokenizer(connection) { Transaction = transaction };
+        SqliteTokenizer tokenizer = shared
+            ?? new SqliteTokenizer(connection) { Transaction = transaction };
         foreach (SearchDocument document in documents)
         {
             using SqliteCommand command = connection.CreateCommand();
@@ -78,8 +78,8 @@ internal static class SqliteSearchIndex
         SqliteTokenizer? shared = null
     )
     {
-        SqliteTokenizer tokenizer =
-            shared ?? new SqliteTokenizer(connection) { Transaction = transaction };
+        SqliteTokenizer tokenizer = shared
+            ?? new SqliteTokenizer(connection) { Transaction = transaction };
         int count = 0;
         using SqliteCommand read = connection.CreateCommand();
         read.Transaction = transaction;

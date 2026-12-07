@@ -37,9 +37,8 @@ public class ChallengeTests
         );
         Confidence confidence = memory.Explain(claim.Id).Confidence;
         Assert.Equal(ConfidenceLevel.Medium, confidence.Level);
-        Assert.Contains(
-            confidence.Reasons,
-            reason => reason.StartsWith("Contested by 1", StringComparison.Ordinal)
+        Assert.Contains(confidence.Reasons, reason =>
+            reason.StartsWith("Contested by 1", StringComparison.Ordinal)
         );
         Assert.Equal(1, confidence.IndependentOrigins);
 
@@ -81,9 +80,8 @@ public class ChallengeTests
         );
         Confidence confidence = memory.Explain(claim.Id).Confidence;
         Assert.Equal(ConfidenceLevel.High, confidence.Level);
-        Assert.Contains(
-            confidence.Reasons,
-            reason => reason.Contains("not an independent refutation")
+        Assert.Contains(confidence.Reasons, reason =>
+            reason.Contains("not an independent refutation")
         );
         Assert.Contains(
             "not an independent refutation",

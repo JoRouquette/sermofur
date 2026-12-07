@@ -152,9 +152,8 @@ public class McpConfigFileTests
         Assert.Equal(0, installed.ExitCode);
         JsonElement report = JsonDocument.Parse(installed.Output).RootElement;
         Assert.True(report.GetProperty("changed").GetBoolean());
-        Assert.Contains(
-            report.GetProperty("next").EnumerateArray(),
-            step => step.GetString()!.Contains("smf daemon")
+        Assert.Contains(report.GetProperty("next").EnumerateArray(), step =>
+            step.GetString()!.Contains("smf daemon")
         );
         Assert.Equal("ok", McpCheck(fixture.Root));
         Assert.Equal(0, DaemonTests.Direct(fixture.Root, ["mcp", "uninstall"]).ExitCode);

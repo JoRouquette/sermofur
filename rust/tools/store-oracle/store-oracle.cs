@@ -108,63 +108,44 @@ void Step(string name, Func<object?> call)
 HashSet<string> all = ["workspace", "acme", "web"];
 HashSet<string> acme = ["workspace", "acme"];
 Step("scopes_initial", () => store.ReadScopes());
-Step(
-    "add_client",
-    () =>
-    {
-        store.AddScope(new Scope("acme", ScopeKind.Client, "workspace", "acme"), _ => { });
-        return null;
-    }
-);
-Step(
-    "add_project",
-    () =>
-    {
-        store.AddScope(new Scope("web", ScopeKind.Project, "acme", "acme/web"), _ => { });
-        return null;
-    }
-);
-Step(
-    "add_repository_under_workspace",
-    () =>
-    {
-        store.AddScope(new Scope("repo", ScopeKind.Repository, "workspace", "repo"), _ => { });
-        return null;
-    }
-);
-Step(
-    "add_refused_by_precondition",
-    () =>
-    {
-        store.AddScope(
-            new Scope("other", ScopeKind.Client, "workspace", "other"),
-            _ => throw new SermofurException("scope_conflict", "Refused by the caller.", 4)
-        );
-        return null;
-    }
-);
-Step(
-    "add_duplicate",
-    () =>
-    {
-        store.AddScope(new Scope("acme", ScopeKind.Client, "workspace", "acme2"), _ => { });
-        return null;
-    }
-);
+Step("add_client", () =>
+{
+    store.AddScope(new Scope("acme", ScopeKind.Client, "workspace", "acme"), _ => { });
+    return null;
+});
+Step("add_project", () =>
+{
+    store.AddScope(new Scope("web", ScopeKind.Project, "acme", "acme/web"), _ => { });
+    return null;
+});
+Step("add_repository_under_workspace", () =>
+{
+    store.AddScope(new Scope("repo", ScopeKind.Repository, "workspace", "repo"), _ => { });
+    return null;
+});
+Step("add_refused_by_precondition", () =>
+{
+    store.AddScope(new Scope("other", ScopeKind.Client, "workspace", "other"), _ =>
+        throw new SermofurException("scope_conflict", "Refused by the caller.", 4)
+    );
+    return null;
+});
+Step("add_duplicate", () =>
+{
+    store.AddScope(new Scope("acme", ScopeKind.Client, "workspace", "acme2"), _ => { });
+    return null;
+});
 Step("scopes_after", () => store.ReadScopes());
-Step(
-    "create_claim_workspace",
-    () => store.CreateRecord(Claim(1, "workspace", "Le café est noir & <fort>", user), null)
+Step("create_claim_workspace", () =>
+    store.CreateRecord(Claim(1, "workspace", "Le café est noir & <fort>", user), null)
 );
-Step(
-    "create_claim_acme",
-    () => store.CreateRecord(Claim(2, "acme", "La facture part le 5", llm), null)
+Step("create_claim_acme", () =>
+    store.CreateRecord(Claim(2, "acme", "La facture part le 5", llm), null)
 );
 Step("create_retex_web", () => store.CreateRecord(Retex(3, "web"), null));
 Step("create_evidence_acme", () => store.CreateRecord(Evidence(4, "acme", Id(2)), null));
-Step(
-    "create_evidence_other_scope",
-    () => store.CreateRecord(Evidence(5, "workspace", Id(2)), null)
+Step("create_evidence_other_scope", () =>
+    store.CreateRecord(Evidence(5, "workspace", Id(2)), null)
 );
 Step("create_evidence_unknown_claim", () => store.CreateRecord(Evidence(6, "acme", Id(99)), null));
 Step("create_evidence_on_retex", () => store.CreateRecord(Evidence(7, "web", Id(3)), null));
@@ -243,9 +224,8 @@ File.Delete(Path.Combine(records, Id(1) + ".md"));
 Step("export_acme", () => store.Export(acme));
 Directory.Move(records, records + "-moved");
 File.WriteAllText(records, "not a folder");
-Step(
-    "create_projection_pending",
-    () => store.CreateRecord(Claim(19, "acme", "Sans projection", user), null)
+Step("create_projection_pending", () =>
+    store.CreateRecord(Claim(19, "acme", "Sans projection", user), null)
 );
 Step("invalidate_projection_pending", () => store.InvalidateRecord(Id(19), "acme", "x", "john"));
 Step("export_projection_pending", () => store.Export(acme));
@@ -264,14 +244,11 @@ using (SqliteConnection raw = new SqliteConnection($"Data Source={database};Pool
 }
 store = new SqliteStore(root, instance);
 Step("scopes_numeric_kind", () => store.ReadScopes());
-Step(
-    "validate_numeric_kind",
-    () =>
-    {
-        ScopePolicy.ValidateTree(store.ReadScopes());
-        return null;
-    }
-);
+Step("validate_numeric_kind", () =>
+{
+    ScopePolicy.ValidateTree(store.ReadScopes());
+    return null;
+});
 store.Dispose();
 using (SqliteConnection raw = new SqliteConnection($"Data Source={database};Pooling=False"))
 {
