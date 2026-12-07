@@ -153,7 +153,8 @@ def install(url, folder, tag, gh, extra=None):
         command = ["sh", str(ROOT / "rust" / "dist" / "install.sh")] + ([tag] if tag else [])
     run = subprocess.run(command, env=env, capture_output=True, text=True)
     print(run.stdout + run.stderr)
-    return run.returncode, run.stdout + run.stderr
+    # PowerShell wraps long warnings at the console width: compare messages with whitespace collapsed.
+    return run.returncode, " ".join((run.stdout + run.stderr).split())
 
 
 def main():
