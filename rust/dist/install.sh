@@ -6,13 +6,15 @@
 #
 # Without a tag (argument or SMF_VERSION), the latest Release is installed. The archive is checked against the
 # SHA256SUMS of the same Release, then, when `gh` is installed, against its provenance attestation
-# (signed by ci.yml on main, read from the Release and verified offline); any failure stops the
+# (signed by ci.yml on main, read from the Release, checked against the signature roots of
+# rust/dist/trusted-root.jsonl on main, so gh does not contact Sigstore or GitHub); any failure stops the
 # install before anything is written. Without a usable `gh`, only the checksum is checked, and a warning says so.
 # The version the binary reports must also equal the tag. The two SMF_*_ATTESTATION switches together are refused.
 # Environment:
 #   SMF_INSTALL_DIR          target folder (default: $HOME/.local/bin), created without sudo
 #   SMF_RELEASES_URL         releases base (default: https://github.com/JoRouquette/sermofur/releases)
-#   SMF_REQUIRE_ATTESTATION  set to 1 to refuse the install when gh is missing
+#   SMF_TRUSTED_ROOT_URL     signature roots for gh (default: https://raw.githubusercontent.com/JoRouquette/sermofur/main/rust/dist/trusted-root.jsonl)
+#   SMF_REQUIRE_ATTESTATION  set to 1 to refuse the install when gh is missing or too old
 #   SMF_SKIP_ATTESTATION     set to 1 to install on the checksum alone (offline gh, no login), with a warning
 #   SMF_GH                   gh executable (default: gh)
 set -eu
@@ -75,29 +77,45 @@ fi
 # Provenance: the checksum comes from the same Release, so whoever can write to the Release can
 # replace both. The attestation bundle is signed by ci.yml on main and cannot be forged for
 # another archive; `gh` checks it against the archive just downloaded, with the bundle read from
-# the Release (the signature roots are fetched by gh). An attestation binds bytes, not a version:
-# the version the binary reports is compared with the tag below.
+# the Release. The signature roots do not come from the Release, whose writers could replace them too:
+# they come from rust/dist/trusted-root.jsonl on main, where this installer itself comes from. A root
+# that Sigstore has rotated makes the verification fail and the install refuses: refresh the file
+# (docs/release.md). An attestation binds bytes, not a version: the version the binary reports is
+# compared with the tag below.
 repo="JoRouquette/sermofur"
 gh="${SMF_GH:-gh}"
 if [ "${SMF_SKIP_ATTESTATION:-}" = 1 ] && [ "${SMF_REQUIRE_ATTESTATION:-}" = 1 ]; then
   fail "SMF_SKIP_ATTESTATION and SMF_REQUIRE_ATTESTATION contradict each other: nothing installed"
 elif [ "${SMF_SKIP_ATTESTATION:-}" = 1 ]; then
   echo "install.sh: warning: attestation not checked (SMF_SKIP_ATTESTATION=1); only the checksum was verified." >&2
-elif command -v "$gh" > /dev/null 2>&1 && "$gh" attestation verify --help > /dev/null 2>&1; then
+elif command -v "$gh" > /dev/null 2>&1 && "$gh" attestation verify --help 2>&1 | grep -q -- --custom-trusted-root; then
   bundle="attestations-${tag#v}.jsonl"
   curl $secure -fsSL -o "$tmp/$bundle" "$releases/download/$tag/$bundle" ||
     fail "the Release $tag carries no attestation ($bundle): nothing installed"
+  default_root="https://raw.githubusercontent.com/JoRouquette/sermofur/main/rust/dist/trusted-root.jsonl"
+  root_url="${SMF_TRUSTED_ROOT_URL:-$default_root}"
+  [ "$root_url" = "$default_root" ] ||
+    echo "install.sh: warning: signature roots read from SMF_TRUSTED_ROOT_URL ($root_url), not from the pinned file of the repository." >&2
+  case "$root_url" in
+    https://*) root_secure="--proto =https --tlsv1.2" ;;
+    *) root_secure="" ;;
+  esac
+  curl $root_secure -fsSL -o "$tmp/trusted-root.jsonl" "$root_url" ||
+    fail "cannot download the signature roots ($root_url): nothing installed"
+  [ -s "$tmp/trusted-root.jsonl" ] ||
+    fail "the signature roots ($root_url) are empty: nothing installed"
   "$gh" attestation verify "$tmp/$archive" --repo "$repo" \
     --signer-workflow "$repo/.github/workflows/ci.yml" --source-ref refs/heads/main \
-    --deny-self-hosted-runners --bundle "$tmp/$bundle" > "$tmp/gh.log" 2>&1 || {
+    --deny-self-hosted-runners --custom-trusted-root "$tmp/trusted-root.jsonl" \
+    --bundle "$tmp/$bundle" > "$tmp/gh.log" 2>&1 || {
     cat "$tmp/gh.log" >&2
     fail "attestation of $archive not verified: nothing installed"
   }
   echo "install.sh: attestation verified for $archive"
 elif [ "${SMF_REQUIRE_ATTESTATION:-}" = 1 ]; then
-  fail "a gh with the attestation command is required (SMF_REQUIRE_ATTESTATION=1): nothing installed"
+  fail "a gh with the attestation command is required (SMF_REQUIRE_ATTESTATION=1; it must support --custom-trusted-root): nothing installed"
 else
-  echo "install.sh: warning: gh not found or too old (no attestation command), so only the checksum of the same Release was verified; install a recent gh to verify the provenance." >&2
+  echo "install.sh: warning: gh not found or too old (no attestation command, or no --custom-trusted-root), so only the checksum of the same Release was verified; install a recent gh to verify the provenance." >&2
 fi
 
 tar -xzf "$tmp/$archive" -C "$tmp" smf

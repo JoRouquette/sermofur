@@ -58,10 +58,16 @@ Here the GitHub Release is the only source, so a job with `contents: write` coul
 assets after the fact. The installers (`rust/dist/install.sh`, `install.ps1`) therefore verify
 each archive with `gh attestation verify --bundle` (the bundle is read from the Release, without
 an API call), which accepts only an attestation signed by `ci.yml` on `main`, and refuse the
-install otherwise. An attestation binds bytes, not a version: the installers also require the
+install otherwise. Without a root supplied, `gh` asks the network for the Sigstore trusted root,
+so the installers pass `--custom-trusted-root` with `rust/dist/trusted-root.jsonl`, read from
+`main` where the installers themselves come from: the file is not read from the Release, whose
+writers could replace it along with the checksum and the bundle. A root rotated by Sigstore or
+GitHub and missing from the file makes the verification fail, and the install refuses (fail
+closed); the `trusted-root` workflow reports a stale file. An attestation binds bytes, not a version: the installers also require the
 version the binary reports to equal the tag. Accepted risk: without a usable `gh` (absent, or
-without the attestation command), or with `SMF_SKIP_ATTESTATION=1`, an installer checks only the
+without the attestation command and its `--custom-trusted-root` option), or with `SMF_SKIP_ATTESTATION=1`, an installer checks only the
 checksum of the same Release, so whoever can write to the Release can replace the archive and
 the checksum together; the installer warns, and `SMF_REQUIRE_ATTESTATION=1` refuses the install
-instead. Whether `gh` verifies a bundle without a login is to be confirmed on the first real
-release.
+instead. Checked on 2026-12-07 with `gh` 2.83.1 on Windows, by running `gh attestation verify`
+directly, with the options the installers pass (not the installers themselves), on the Windows archive of v1.0.1, with an empty `gh` configuration
+(no login) and the network cut: it passes with the pinned root and fails without it.

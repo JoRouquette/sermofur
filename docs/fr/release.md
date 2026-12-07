@@ -65,12 +65,32 @@ sh install.sh v1.0.0        # un tag donné
 
 Les deux installeurs contrôlent l'archive contre `SHA256SUMS`, puis, quand un `gh` récent est
 installé, contre l'attestation, et n'installent rien si l'un des deux contrôles échoue ; la version que
-rapporte le binaire doit égaler le tag. Sans `gh` utilisable, ils avertissent et ne contrôlent que
+rapporte le binaire doit égaler le tag. L'attestation est contrôlée avec les racines de signature
+épinglées dans `rust/dist/trusted-root.jsonl`, que les installeurs lisent sur `main` et non sur la
+Release (dont les auteurs pourraient la remplacer avec la somme), si bien que `gh` vérifie sans contacter Sigstore ni GitHub (contrôlé le 2026-12-07, voir l'ADR
+0011) ; avec un `gh` utilisable, rien n'est installé si ce fichier est illisible ou vide. Sans `gh` utilisable (absent, ou sans
+`attestation verify` et son option `--custom-trusted-root`), ils avertissent et ne contrôlent que
 la somme, ce qui protège d'un téléchargement corrompu mais pas de qui peut écrire sur la Release.
 Voir l'[ADR 0011](adr/0011-release-pipeline.md). Variables d'environnement : `SMF_INSTALL_DIR`,
-`SMF_RELEASES_URL`, `SMF_VERSION`, `SMF_REQUIRE_ATTESTATION=1` (refuser si `gh` manque),
+`SMF_RELEASES_URL`, `SMF_VERSION`, `SMF_REQUIRE_ATTESTATION=1` (refuser si `gh` manque ou est trop ancien),
 `SMF_SKIP_ATTESTATION=1` (installer sur la somme seule, avec un avertissement ; refusée avec la
-précédente), `SMF_GH` (l'exécutable `gh`) et, pour `install.ps1`, `SMF_NO_MODIFY_PATH=1`.
+précédente), `SMF_TRUSTED_ROOT_URL` (où lire les racines de signature ; un avertissement signale
+qu'elle n'est pas celle par défaut), `SMF_GH` (l'exécutable `gh`) et, pour `install.ps1`,
+`SMF_NO_MODIFY_PATH=1`.
+
+Racines de signature épinglées. `rust/dist/trusted-root.jsonl` est la sortie de `gh attestation
+trusted-root`. Sigstore et GitHub renouvellent leurs racines de temps en temps, et une racine
+renouvelée absente du fichier fait refuser l'installation des releases attestées sous elle, volontairement. Le workflow
+`trusted-root` compare le fichier aux racines actuelles chaque lundi, à la demande et sur toute pull
+request qui le touche, et échoue en cas d'écart (le journal montre les empreintes et un diff borné).
+Pour le rafraîchir, lancer `gh attestation trusted-root` depuis Git Bash ou Linux vers
+`rust/dist/trusted-root.jsonl` (sous Windows PowerShell 5.1, un simple `>` écrit en UTF-16 : utiliser
+`| Out-File -Encoding ascii`), lire le diff, puis le fusionner par pull request avec un commit
+`chore(dist):` : les installeurs lisent le fichier sur `main`, aucune release n'est nécessaire. D'ici
+là, `SMF_SKIP_ATTESTATION=1` installe sur la somme seule. Deux limites : GitHub désactive les
+workflows planifiés après 60 jours sans activité dans le dépôt, donc lancer le workflow à la main si
+le dépôt est resté calme ; et un run rouge avec un fichier inchangé peut venir d'un échec de `gh`
+lui-même, donc le relancer avant de rafraîchir.
 
 Pour essayer le packaging avant une release : Actions → *CI and release* → *Run workflow*,
 **depuis une branche `feat/**`**, `tag` = la version à construire (par exemple `v1.0.0`),

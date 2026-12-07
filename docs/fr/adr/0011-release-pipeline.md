@@ -61,10 +61,18 @@ GitHub Release est la seule source : un job avec `contents: write` pourrait remp
 après coup. Les installeurs (`rust/dist/install.sh`, `install.ps1`) vérifient donc chaque archive
 avec `gh attestation verify --bundle` (le bundle est lu sur la Release, sans appel d'API), qui
 n'accepte qu'une attestation signée par `ci.yml` sur `main`, et refusent l'installation sinon.
+Sans racine fournie, `gh` interroge le réseau pour la racine de confiance Sigstore : les installeurs
+passent donc `--custom-trusted-root` avec `rust/dist/trusted-root.jsonl`, lu sur `main` d'où
+viennent les installeurs eux-mêmes : le fichier n'est pas lu sur la Release, dont les auteurs
+pourraient le remplacer avec la somme et le bundle. Une racine renouvelée par Sigstore ou GitHub et
+absente du fichier fait échouer la vérification, et l'installation est refusée (échec fermé) ; le
+workflow `trusted-root` signale un fichier périmé.
 Une attestation lie des octets, pas une version : les installeurs exigent aussi que la version
 rapportée par le binaire égale le tag. Risque accepté : sans `gh` utilisable (absent, ou sans la
-commande d'attestation), ou avec `SMF_SKIP_ATTESTATION=1`, un installeur ne contrôle que la somme
+commande d'attestation et son option `--custom-trusted-root`), ou avec `SMF_SKIP_ATTESTATION=1`, un installeur ne contrôle que la somme
 de la même Release, donc qui peut écrire sur la Release peut remplacer l'archive et la somme
 ensemble ; l'installeur avertit, et `SMF_REQUIRE_ATTESTATION=1` refuse l'installation à la
-place. Reste à confirmer sur la première vraie release que `gh` vérifie un fichier d'attestation
-sans connexion.
+place. Contrôlé le 2026-12-07 avec `gh` 2.83.1 sous Windows, en lançant `gh attestation verify`
+directement, avec les options que passent les installeurs (pas les installeurs eux-mêmes), sur l'archive Windows de la v1.0.1, avec une configuration `gh`
+vide (aucune connexion) et le réseau coupé : la vérification passe avec la racine épinglée et
+échoue sans elle.
