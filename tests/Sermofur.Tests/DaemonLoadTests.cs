@@ -415,9 +415,8 @@ public class DaemonLoadTests(ITestOutputHelper report)
         }
         (IpcMessage Answer, long Hello)[] answers = await Task.WhenAll(commands)
             .WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.All(
-            answers,
-            pair => Assert.Equal((MessageKind.Result, 0), (pair.Answer.Kind, pair.Answer.ExitCode))
+        Assert.All(answers, pair =>
+            Assert.Equal((MessageKind.Result, 0), (pair.Answer.Kind, pair.Answer.ExitCode))
         );
         report.WriteLine(
             $"25 commands in {watch.ElapsedMilliseconds} ms, {DaemonLimits.Default.MaxExecutions} places; "

@@ -259,11 +259,8 @@ public class ServiceHardeningTests
                     ? new ProcessOutcome(1, "", "refused")
                     : new ProcessOutcome(0, "", "");
             });
-            WindowsScheduledTask task = new WindowsScheduledTask(
-                runner,
-                @"PC\jérôme",
-                folder,
-                _ => "schtasks.exe"
+            WindowsScheduledTask task = new WindowsScheduledTask(runner, @"PC\jérôme", folder, _ =>
+                "schtasks.exe"
             );
             ServiceDefinition previous = new ServiceDefinition(
                 @"C:\Users\Jérôme\.dotnet\tools\smf.exe",
@@ -297,11 +294,8 @@ public class ServiceHardeningTests
                     ? new ProcessOutcome(1, "", "refused")
                     : new ProcessOutcome(0, "", "")
             );
-            WindowsScheduledTask task = new WindowsScheduledTask(
-                runner,
-                @"PC\john",
-                folder,
-                _ => "schtasks.exe"
+            WindowsScheduledTask task = new WindowsScheduledTask(runner, @"PC\john", folder, _ =>
+                "schtasks.exe"
             );
             ServiceDefinition? previous = hadPrevious ? Definition([]) : null;
             Assert.Throws<SermofurException>(() => task.Install(Definition([]), previous));

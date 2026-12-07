@@ -61,103 +61,92 @@ public class PropertyTests
 
     [Property(MaxTest = 500)]
     public Property MappingNormalizationStaysInsideTheRootAndIsStable() =>
-        Prop.ForAll(
-            Mappings(),
-            mapping =>
+        Prop.ForAll(Mappings(), mapping =>
+        {
+            string normalized;
+            try
             {
-                string normalized;
-                try
-                {
-                    normalized = LocalPaths.NormalizeMapping(Root, mapping);
-                }
-                catch (SermofurException exception)
-                {
-                    return exception.Code is "unsafe_path" or "scope_boundary";
-                }
-                string relative = LocalPaths.RelativizeMapping(Root, normalized);
-                string swapped = mapping.Replace('/', '#').Replace('\\', '/').Replace('#', '\\');
-                return LocalPaths.Contains(Root, normalized)
-                    && LocalPaths.NormalizeMapping(Root, relative) == normalized
-                    && !relative.Contains('\\')
-                    && LocalPaths.NormalizeMapping(Root, swapped) == normalized;
+                normalized = LocalPaths.NormalizeMapping(Root, mapping);
             }
-        );
+            catch (SermofurException exception)
+            {
+                return exception.Code is "unsafe_path" or "scope_boundary";
+            }
+            string relative = LocalPaths.RelativizeMapping(Root, normalized);
+            string swapped = mapping.Replace('/', '#').Replace('\\', '/').Replace('#', '\\');
+            return LocalPaths.Contains(Root, normalized)
+                && LocalPaths.NormalizeMapping(Root, relative) == normalized
+                && !relative.Contains('\\')
+                && LocalPaths.NormalizeMapping(Root, swapped) == normalized;
+        });
 
     [Property(MaxTest = 1000)]
     public Property CommandLineGrammarHoldsForAnyArguments() =>
-        Prop.ForAll(
-            CommandLines(),
-            arguments =>
+        Prop.ForAll(CommandLines(), arguments =>
+        {
+            CommandArguments parsed;
+            try
             {
-                CommandArguments parsed;
-                try
-                {
-                    parsed = new CommandArguments(arguments);
-                }
-                catch (SermofurException exception)
-                {
-                    return exception.Code == "invalid_arguments";
-                }
-                int separator = Array.IndexOf(arguments, CommandArguments.EndOfOptions);
-                string[] tail = separator < 0 ? [] : arguments[(separator + 1)..];
-                bool tailKept =
-                    parsed.Positionals.Count >= tail.Length
-                    && parsed.Positionals.TakeLast(tail.Length).SequenceEqual(tail);
-                bool headPlain = parsed
-                    .Positionals.Take(parsed.Positionals.Count - tail.Length)
-                    .All(value => !value.StartsWith("--", StringComparison.Ordinal));
-                bool valuesPlain = new[] { "path", "actor", "text", "x" }
-                    .Select(name => parsed.Option(name))
-                    .All(value =>
-                        value is null || !value.StartsWith("--", StringComparison.Ordinal)
-                    );
-                return tailKept && headPlain && valuesPlain;
+                parsed = new CommandArguments(arguments);
             }
-        );
+            catch (SermofurException exception)
+            {
+                return exception.Code == "invalid_arguments";
+            }
+            int separator = Array.IndexOf(arguments, CommandArguments.EndOfOptions);
+            string[] tail = separator < 0 ? [] : arguments[(separator + 1)..];
+            bool tailKept =
+                parsed.Positionals.Count >= tail.Length
+                && parsed.Positionals.TakeLast(tail.Length).SequenceEqual(tail);
+            bool headPlain = parsed
+                .Positionals.Take(parsed.Positionals.Count - tail.Length)
+                .All(value => !value.StartsWith("--", StringComparison.Ordinal));
+            bool valuesPlain = new[] { "path", "actor", "text", "x" }
+                .Select(name => parsed.Option(name))
+                .All(value => value is null || !value.StartsWith("--", StringComparison.Ordinal));
+            return tailKept && headPlain && valuesPlain;
+        });
 
     [Property(MaxTest = 500)]
     public Property HelpAndVersionAnswerWheneverAskedBeforeTheSeparator() =>
-        Prop.ForAll(
-            CommandLines(),
-            arguments =>
+        Prop.ForAll(CommandLines(), arguments =>
+        {
+            // Independent oracle: words before "--" that are not the value of an option.
+            List<string> heads = [];
+            for (int index = 0; index < arguments.Length && arguments[index] != "--"; index++)
             {
-                // Independent oracle: words before "--" that are not the value of an option.
-                List<string> heads = [];
-                for (int index = 0; index < arguments.Length && arguments[index] != "--"; index++)
+                heads.Add(arguments[index]);
+                if (
+                    arguments[index] is "--path" or "--actor" or "--text" or "--x"
+                    && index + 1 < arguments.Length
+                    && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal)
+                )
                 {
-                    heads.Add(arguments[index]);
-                    if (
-                        arguments[index] is "--path" or "--actor" or "--text" or "--x"
-                        && index + 1 < arguments.Length
-                        && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal)
-                    )
-                    {
-                        index++;
-                    }
+                    index++;
                 }
-                bool help = arguments.Length == 0 || heads.Any(word => word is "-h" or "--help");
-                bool version = heads.Any(word => word is "-v" or "--version");
-                if (!help && !version)
-                {
-                    // Would run a real command: outside the scope of this property.
-                    return true;
-                }
-                using StringWriter output = new();
-                using StringWriter error = new();
-                int exit = new CommandRunner(output, error).Run(arguments);
-                string text = output.ToString();
-                bool json = CommandArguments.HasFlag(arguments, "json");
-                bool expected =
-                    help || !json
-                        ? text.StartsWith(
-                            $"Sermofur {ProductVersion.Current}",
-                            StringComparison.Ordinal
-                        )
-                        : text.Contains(
-                            $"\"version\": \"{ProductVersion.Current}\"",
-                            StringComparison.Ordinal
-                        );
-                return exit == 0 && error.ToString().Length == 0 && expected;
             }
-        );
+            bool help = arguments.Length == 0 || heads.Any(word => word is "-h" or "--help");
+            bool version = heads.Any(word => word is "-v" or "--version");
+            if (!help && !version)
+            {
+                // Would run a real command: outside the scope of this property.
+                return true;
+            }
+            using StringWriter output = new();
+            using StringWriter error = new();
+            int exit = new CommandRunner(output, error).Run(arguments);
+            string text = output.ToString();
+            bool json = CommandArguments.HasFlag(arguments, "json");
+            bool expected =
+                help || !json
+                    ? text.StartsWith(
+                        $"Sermofur {ProductVersion.Current}",
+                        StringComparison.Ordinal
+                    )
+                    : text.Contains(
+                        $"\"version\": \"{ProductVersion.Current}\"",
+                        StringComparison.Ordinal
+                    );
+            return exit == 0 && error.ToString().Length == 0 && expected;
+        });
 }

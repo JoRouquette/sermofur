@@ -305,205 +305,154 @@ void LockCase(string name, Func<string, JsonNode?> run)
 FileStream Take(string file) => (FileStream)take.Invoke(null, [file])!;
 
 LockCase("is_held_absent", folder => DaemonLock.IsHeld(Path.Combine(folder, "daemon.lock")));
-LockCase(
-    "is_held_free",
-    folder =>
+LockCase("is_held_free", folder =>
+{
+    string file = Path.Combine(folder, "daemon.lock");
+    File.WriteAllBytes(file, []);
+    return DaemonLock.IsHeld(file);
+});
+LockCase("is_held_taken", folder =>
+{
+    string file = Path.Combine(folder, "daemon.lock");
+    using FileStream held = Take(file);
+    return DaemonLock.IsHeld(file);
+});
+LockCase("is_held_directory", folder =>
+{
+    string file = Path.Combine(folder, "daemon.lock");
+    Directory.CreateDirectory(file);
+    return DaemonLock.IsHeld(file);
+});
+LockCase("take_twice", folder =>
+{
+    string file = Path.Combine(folder, "x.lock");
+    using FileStream first = Take(file);
+    using FileStream second = Take(file);
+    return "taken twice";
+});
+LockCase("take_directory", folder =>
+{
+    string file = Path.Combine(folder, "x.lock");
+    Directory.CreateDirectory(file);
+    using FileStream turn = Take(file);
+    return "taken";
+});
+LockCase("take_missing_folder", folder =>
+{
+    using FileStream turn = Take(Path.Combine(folder, "missing", "x.lock"));
+    return "taken";
+});
+LockCase("take_keeps_content", folder =>
+{
+    string file = Path.Combine(folder, "x.lock");
+    File.WriteAllText(file, "kept");
+    using (Take(file)) { }
+    return File.ReadAllText(file);
+});
+LockCase("try_take_creates_folders", folder =>
+{
+    string file = Path.Combine(folder, "a", "b", "x.lock");
+    using FileStream? turn = (FileStream?)
+        tryTake.Invoke(null, [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]);
+    return turn is not null && File.Exists(file);
+});
+LockCase("try_take_held", folder =>
+{
+    string file = Path.Combine(folder, "x.lock");
+    using FileStream held = Take(file);
+    using FileStream? turn = (FileStream?)
+        tryTake.Invoke(null, [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]);
+    return turn is null ? "null" : "taken";
+});
+LockCase("try_take_directory", folder =>
+{
+    string file = Path.Combine(folder, "x.lock");
+    Directory.CreateDirectory(file);
+    using FileStream? turn = (FileStream?)
+        tryTake.Invoke(null, [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]);
+    return turn is null ? "null" : "taken";
+});
+LockCase("try_take_folder_is_a_file", folder =>
+{
+    File.WriteAllText(Path.Combine(folder, "f"), "");
+    using FileStream? turn = (FileStream?)
+        tryTake.Invoke(
+            null,
+            [
+                Path.Combine(folder, "f", "x.lock"),
+                TimeSpan.FromMilliseconds(50),
+                TimeSpan.FromMilliseconds(10),
+            ]
+        );
+    return turn is null ? "null" : "taken";
+});
+LockCase("acquire", folder =>
+{
+    DaemonPaths home = (DaemonPaths)
+        resolve.Invoke(
+            null,
+            [
+                (Func<string, string?>)(key => key == DaemonPaths.HomeVariable ? folder : null),
+                (Func<Environment.SpecialFolder, string>)(_ => ""),
+            ]
+        )!;
+    using FileStream held = DaemonLock.Acquire(home);
+    JsonObject state = new JsonObject
     {
-        string file = Path.Combine(folder, "daemon.lock");
-        File.WriteAllBytes(file, []);
-        return DaemonLock.IsHeld(file);
-    }
-);
-LockCase(
-    "is_held_taken",
-    folder =>
+        ["held"] = DaemonLock.IsHeld(home.LockFile),
+        ["state_folder"] = Directory.Exists(home.StateDirectory),
+    };
+    try
     {
-        string file = Path.Combine(folder, "daemon.lock");
-        using FileStream held = Take(file);
-        return DaemonLock.IsHeld(file);
+        using FileStream second = DaemonLock.Acquire(home);
     }
-);
-LockCase(
-    "is_held_directory",
-    folder =>
+    catch (SermofurException exception)
     {
-        string file = Path.Combine(folder, "daemon.lock");
-        Directory.CreateDirectory(file);
-        return DaemonLock.IsHeld(file);
+        state["second"] = Error(exception);
     }
-);
-LockCase(
-    "take_twice",
-    folder =>
-    {
-        string file = Path.Combine(folder, "x.lock");
-        using FileStream first = Take(file);
-        using FileStream second = Take(file);
-        return "taken twice";
-    }
-);
-LockCase(
-    "take_directory",
-    folder =>
-    {
-        string file = Path.Combine(folder, "x.lock");
-        Directory.CreateDirectory(file);
-        using FileStream turn = Take(file);
-        return "taken";
-    }
-);
-LockCase(
-    "take_missing_folder",
-    folder =>
-    {
-        using FileStream turn = Take(Path.Combine(folder, "missing", "x.lock"));
-        return "taken";
-    }
-);
-LockCase(
-    "take_keeps_content",
-    folder =>
-    {
-        string file = Path.Combine(folder, "x.lock");
-        File.WriteAllText(file, "kept");
-        using (Take(file)) { }
-        return File.ReadAllText(file);
-    }
-);
-LockCase(
-    "try_take_creates_folders",
-    folder =>
-    {
-        string file = Path.Combine(folder, "a", "b", "x.lock");
-        using FileStream? turn = (FileStream?)
-            tryTake.Invoke(
-                null,
-                [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]
-            );
-        return turn is not null && File.Exists(file);
-    }
-);
-LockCase(
-    "try_take_held",
-    folder =>
-    {
-        string file = Path.Combine(folder, "x.lock");
-        using FileStream held = Take(file);
-        using FileStream? turn = (FileStream?)
-            tryTake.Invoke(
-                null,
-                [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]
-            );
-        return turn is null ? "null" : "taken";
-    }
-);
-LockCase(
-    "try_take_directory",
-    folder =>
-    {
-        string file = Path.Combine(folder, "x.lock");
-        Directory.CreateDirectory(file);
-        using FileStream? turn = (FileStream?)
-            tryTake.Invoke(
-                null,
-                [file, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10)]
-            );
-        return turn is null ? "null" : "taken";
-    }
-);
-LockCase(
-    "try_take_folder_is_a_file",
-    folder =>
-    {
-        File.WriteAllText(Path.Combine(folder, "f"), "");
-        using FileStream? turn = (FileStream?)
-            tryTake.Invoke(
-                null,
-                [
-                    Path.Combine(folder, "f", "x.lock"),
-                    TimeSpan.FromMilliseconds(50),
-                    TimeSpan.FromMilliseconds(10),
-                ]
-            );
-        return turn is null ? "null" : "taken";
-    }
-);
-LockCase(
-    "acquire",
-    folder =>
-    {
-        DaemonPaths home = (DaemonPaths)
-            resolve.Invoke(
-                null,
-                [
-                    (Func<string, string?>)(key => key == DaemonPaths.HomeVariable ? folder : null),
-                    (Func<Environment.SpecialFolder, string>)(_ => ""),
-                ]
-            )!;
-        using FileStream held = DaemonLock.Acquire(home);
-        JsonObject state = new JsonObject
-        {
-            ["held"] = DaemonLock.IsHeld(home.LockFile),
-            ["state_folder"] = Directory.Exists(home.StateDirectory),
-        };
-        try
-        {
-            using FileStream second = DaemonLock.Acquire(home);
-        }
-        catch (SermofurException exception)
-        {
-            state["second"] = Error(exception);
-        }
-        return state;
-    }
-);
-LockCase(
-    "acquire_file",
-    folder =>
-    {
-        File.WriteAllText(Path.Combine(folder, "state"), "");
-        DaemonPaths home = (DaemonPaths)
-            resolve.Invoke(
-                null,
-                [
-                    (Func<string, string?>)(key => key == DaemonPaths.HomeVariable ? folder : null),
-                    (Func<Environment.SpecialFolder, string>)(_ => ""),
-                ]
-            )!;
-        using FileStream held = DaemonLock.Acquire(home);
-        return "taken";
-    }
-);
+    return state;
+});
+LockCase("acquire_file", folder =>
+{
+    File.WriteAllText(Path.Combine(folder, "state"), "");
+    DaemonPaths home = (DaemonPaths)
+        resolve.Invoke(
+            null,
+            [
+                (Func<string, string?>)(key => key == DaemonPaths.HomeVariable ? folder : null),
+                (Func<Environment.SpecialFolder, string>)(_ => ""),
+            ]
+        )!;
+    using FileStream held = DaemonLock.Acquire(home);
+    return "taken";
+});
 if (!OperatingSystem.IsWindows())
 {
     string Mode(string path) => Convert.ToString((int)File.GetUnixFileMode(path), 8);
-    LockCase(
-        "unix_modes",
-        folder =>
+    LockCase("unix_modes", folder =>
+    {
+        string nested = Path.Combine(folder, "a", "b", "c");
+        createPrivateFolder.Invoke(null, [nested]);
+        string existing = Path.Combine(folder, "open");
+        Directory.CreateDirectory(existing);
+        File.SetUnixFileMode(existing, (UnixFileMode)Convert.ToInt32("755", 8));
+        createPrivateFolder.Invoke(null, [existing]);
+        string fresh = Path.Combine(nested, "x.lock");
+        using (Take(fresh)) { }
+        string wide = Path.Combine(folder, "wide.lock");
+        File.WriteAllBytes(wide, []);
+        File.SetUnixFileMode(wide, (UnixFileMode)Convert.ToInt32("4644", 8));
+        using (Take(wide)) { }
+        return new JsonObject
         {
-            string nested = Path.Combine(folder, "a", "b", "c");
-            createPrivateFolder.Invoke(null, [nested]);
-            string existing = Path.Combine(folder, "open");
-            Directory.CreateDirectory(existing);
-            File.SetUnixFileMode(existing, (UnixFileMode)Convert.ToInt32("755", 8));
-            createPrivateFolder.Invoke(null, [existing]);
-            string fresh = Path.Combine(nested, "x.lock");
-            using (Take(fresh)) { }
-            string wide = Path.Combine(folder, "wide.lock");
-            File.WriteAllBytes(wide, []);
-            File.SetUnixFileMode(wide, (UnixFileMode)Convert.ToInt32("4644", 8));
-            using (Take(wide)) { }
-            return new JsonObject
-            {
-                ["a"] = Mode(Path.Combine(folder, "a")),
-                ["a/b"] = Mode(Path.Combine(folder, "a", "b")),
-                ["a/b/c"] = Mode(nested),
-                ["open"] = Mode(existing),
-                ["new_lock"] = Mode(fresh),
-                ["wide_lock"] = Mode(wide),
-            };
-        }
-    );
+            ["a"] = Mode(Path.Combine(folder, "a")),
+            ["a/b"] = Mode(Path.Combine(folder, "a", "b")),
+            ["a/b/c"] = Mode(nested),
+            ["open"] = Mode(existing),
+            ["new_lock"] = Mode(fresh),
+            ["wide_lock"] = Mode(wide),
+        };
+    });
 }
 
 // ---------------------------------------------------------------- DaemonLog
@@ -556,58 +505,43 @@ DateTimeOffset[] clocks =
     At("2026-03-29T01:59:59.0010000+14:00"),
     At("2026-10-25T02:30:00.0500000-14:00"),
 ];
-LogCase(
-    "fields",
-    DaemonLog.MaxFileBytes,
-    clocks,
-    log =>
-    {
-        log.Write("started");
-        log.Write("command", "ok", 4242, 17);
-        log.Write("command", null, null, 0);
-        log.Write("refused", "protocol_error", -1, long.MaxValue);
-        log.Write("pid_only", null, int.MinValue);
-        log.Write("duration_only", durationMs: long.MinValue);
-    }
-);
-LogCase(
-    "escaping",
-    DaemonLog.MaxFileBytes,
-    clocks,
-    log =>
-    {
-        foreach (
-            string text in new[]
-            {
-                "",
-                "quote\" backslash\\ slash/",
-                "<tag> & 'apostrophe' + plus `tick`",
-                "control\u0001\b\f\n\r\t\u001F\u007F\u0080\u009F",
-                "Données é ü ß ñ 中文 русский",
-                "line\u2028separator\u2029paragraph",
-                "emoji 😀 and \uFFFD replacement \uFEFF bom",
-                "lone \uD800 high",
-                "lone \uDC00 low",
-                "soft\u00ADhyphen \u200Bzero width \u0300combining",
-            }
-        )
+LogCase("fields", DaemonLog.MaxFileBytes, clocks, log =>
+{
+    log.Write("started");
+    log.Write("command", "ok", 4242, 17);
+    log.Write("command", null, null, 0);
+    log.Write("refused", "protocol_error", -1, long.MaxValue);
+    log.Write("pid_only", null, int.MinValue);
+    log.Write("duration_only", durationMs: long.MinValue);
+});
+LogCase("escaping", DaemonLog.MaxFileBytes, clocks, log =>
+{
+    foreach (
+        string text in new[]
         {
-            log.Write(text, text);
+            "",
+            "quote\" backslash\\ slash/",
+            "<tag> & 'apostrophe' + plus `tick`",
+            "control\u0001\b\f\n\r\t\u001F\u007F\u0080\u009F",
+            "Données é ü ß ñ 中文 русский",
+            "line\u2028separator\u2029paragraph",
+            "emoji 😀 and \uFFFD replacement \uFEFF bom",
+            "lone \uD800 high",
+            "lone \uDC00 low",
+            "soft\u00ADhyphen \u200Bzero width \u0300combining",
         }
-    }
-);
-LogCase(
-    "rotation",
-    300,
-    clocks,
-    log =>
+    )
     {
-        for (int line = 0; line < 25; line++)
-        {
-            log.Write($"line-{line:00}", "code", line);
-        }
+        log.Write(text, text);
     }
-);
+});
+LogCase("rotation", 300, clocks, log =>
+{
+    for (int line = 0; line < 25; line++)
+    {
+        log.Write($"line-{line:00}", "code", line);
+    }
+});
 LogCase(
     "rotation_existing_large_file",
     100,
@@ -633,17 +567,12 @@ LogCase(
         File.WriteAllText(file, "previous line without end");
     }
 );
-LogCase(
-    "zero_limit",
-    0,
-    clocks,
-    log =>
-    {
-        log.Write("first");
-        log.Write("second");
-        log.Write("third");
-    }
-);
+LogCase("zero_limit", 0, clocks, log =>
+{
+    log.Write("first");
+    log.Write("second");
+    log.Write("third");
+});
 LogCase(
     "journal_is_a_directory",
     1000,
@@ -829,15 +758,11 @@ ReadText(
 ReadText("max_bytes", Doc("").PadRight(InstanceRegistry.MaxBytes));
 ReadText("max_bytes_plus_one", Doc("").PadRight(InstanceRegistry.MaxBytes + 1));
 Read("path_is_a_directory", null, file => Directory.CreateDirectory(file));
-Read(
-    "parent_is_a_file",
-    null,
-    file =>
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetDirectoryName(file))!);
-        File.WriteAllText(Path.GetDirectoryName(file)!, "");
-    }
-);
+Read("parent_is_a_file", null, file =>
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetDirectoryName(file))!);
+    File.WriteAllText(Path.GetDirectoryName(file)!, "");
+});
 
 // ---------------------------------------------------------------- InstanceRegistry: writes
 JsonArray saves = [];
@@ -958,82 +883,51 @@ string none = NewFolder("none");
 
 Step("list", null, () => Listed(registry.List()));
 Step("register", none, () => Registered(registry.Register(none, At("2026-11-09T10:11:12+01:00"))));
-Step(
-    "register",
-    legacy,
-    () => Registered(registry.Register(legacy, At("2026-11-09T10:11:12+01:00")))
+Step("register", legacy, () =>
+    Registered(registry.Register(legacy, At("2026-11-09T10:11:12+01:00")))
 );
-Step(
-    "register",
-    Path.Combine(scratch, "absent"),
-    () =>
-        Registered(
-            registry.Register(Path.Combine(scratch, "absent"), At("2026-11-09T10:11:12+01:00"))
-        )
+Step("register", Path.Combine(scratch, "absent"), () =>
+    Registered(registry.Register(Path.Combine(scratch, "absent"), At("2026-11-09T10:11:12+01:00")))
 );
 InstanceRegistry foreign = new InstanceRegistry(
     registryFile,
     new InstanceManager(new ForeignOwnership())
 );
-Step(
-    "register_foreign_owner",
-    a,
-    () => Registered(foreign.Register(a, At("2026-11-09T10:11:12+01:00")))
+Step("register_foreign_owner", a, () =>
+    Registered(foreign.Register(a, At("2026-11-09T10:11:12+01:00")))
 );
 Step("register", a, () => Registered(registry.Register(a, At("2026-11-09T10:11:12.999+01:00"))));
-Step(
-    "register",
-    Path.Combine(a, "deep", "er"),
-    () =>
-        Registered(
-            registry.Register(Path.Combine(a, "deep", "er"), At("2027-01-01T00:00:00+00:00"))
-        )
+Step("register", Path.Combine(a, "deep", "er"), () =>
+    Registered(registry.Register(Path.Combine(a, "deep", "er"), At("2027-01-01T00:00:00+00:00")))
 );
-Step(
-    "register",
-    a + Path.DirectorySeparatorChar,
-    () =>
-        Registered(
-            registry.Register(a + Path.DirectorySeparatorChar, At("2027-01-01T00:00:00+00:00"))
-        )
+Step("register", a + Path.DirectorySeparatorChar, () =>
+    Registered(registry.Register(a + Path.DirectorySeparatorChar, At("2027-01-01T00:00:00+00:00")))
 );
 if (OperatingSystem.IsWindows())
 {
     string upper = Path.Combine(scratch, "A");
-    Step(
-        "register",
-        upper,
-        () => Registered(registry.Register(upper, At("2027-01-01T00:00:00+00:00")))
+    Step("register", upper, () =>
+        Registered(registry.Register(upper, At("2027-01-01T00:00:00+00:00")))
     );
 }
 Step("register", b, () => Registered(registry.Register(b, At("2026-11-09T10:11:12-05:30"))));
-Step(
-    "register",
-    unicode,
-    () => Registered(registry.Register(unicode, At("0001-01-01T14:00:00+14:00")))
+Step("register", unicode, () =>
+    Registered(registry.Register(unicode, At("0001-01-01T14:00:00+14:00")))
 );
-Step(
-    "register",
-    moved,
-    () => Registered(registry.Register(moved, At("9999-12-31T09:59:59-14:00")))
+Step("register", moved, () =>
+    Registered(registry.Register(moved, At("9999-12-31T09:59:59-14:00")))
 );
 Step("list", null, () => Listed(registry.List()));
 Directory.Delete(moved, true);
 Step("list", null, () => Listed(registry.List()));
-Step(
-    "unregister",
-    Path.Combine(a, "deep"),
-    () => Registered(registry.Unregister(Path.Combine(a, "deep")))
+Step("unregister", Path.Combine(a, "deep"), () =>
+    Registered(registry.Unregister(Path.Combine(a, "deep")))
 );
-Step(
-    "unregister",
-    Path.Combine(a, "deep"),
-    () => Registered(registry.Unregister(Path.Combine(a, "deep")))
+Step("unregister", Path.Combine(a, "deep"), () =>
+    Registered(registry.Unregister(Path.Combine(a, "deep")))
 );
-Step(
-    "unregister",
-    moved + Path.DirectorySeparatorChar,
-    () => Registered(registry.Unregister(moved + Path.DirectorySeparatorChar))
+Step("unregister", moved + Path.DirectorySeparatorChar, () =>
+    Registered(registry.Unregister(moved + Path.DirectorySeparatorChar))
 );
 Step("unregister", moved, () => Registered(registry.Unregister(moved)));
 Step("unregister", none, () => Registered(registry.Unregister(none)));
@@ -1081,20 +975,16 @@ using (Take(registry.LockFile))
         registryFile,
         lockTimeout: TimeSpan.FromMilliseconds(300)
     );
-    Step(
-        "register_while_locked",
-        a,
-        () => Registered(hurried.Register(a, At("2026-11-09T10:11:12+01:00")))
+    Step("register_while_locked", a, () =>
+        Registered(hurried.Register(a, At("2026-11-09T10:11:12+01:00")))
     );
     Step("unregister_while_locked", a, () => Registered(hurried.Unregister(a)));
     InstanceRegistry slower = new InstanceRegistry(
         registryFile,
         lockTimeout: TimeSpan.FromMilliseconds(1600)
     );
-    Step(
-        "register_while_locked_1600ms",
-        a,
-        () => Registered(slower.Register(a, At("2026-11-09T10:11:12+01:00")))
+    Step("register_while_locked_1600ms", a, () =>
+        Registered(slower.Register(a, At("2026-11-09T10:11:12+01:00")))
     );
 }
 Step("register", a, () => Registered(registry.Register(a, At("2026-11-09T10:11:12+01:00"))));

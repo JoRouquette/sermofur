@@ -75,8 +75,8 @@ public sealed record DaemonPaths(string ConfigDirectory, string StateDirectory, 
             );
         }
         string config = NonEmpty(variable("XDG_CONFIG_HOME")) ?? Path.Combine(userHome, ".config");
-        string state =
-            NonEmpty(variable("XDG_STATE_HOME")) ?? Path.Combine(userHome, ".local", "state");
+        string state = NonEmpty(variable("XDG_STATE_HOME"))
+            ?? Path.Combine(userHome, ".local", "state");
         string? runtime = NonEmpty(variable("XDG_RUNTIME_DIR"));
         string socketFolder = runtime is not null
             ? Path.Combine(runtime, "sermofur")

@@ -227,9 +227,8 @@ public class CodexConfigFileTests
         Assert.Equal(0, installed.ExitCode);
         JsonElement report = JsonDocument.Parse(installed.Output).RootElement;
         Assert.Equal("codex", report.GetProperty("host").GetString());
-        Assert.Contains(
-            report.GetProperty("next").EnumerateArray(),
-            step => step.GetString()!.Contains("trust")
+        Assert.Contains(report.GetProperty("next").EnumerateArray(), step =>
+            step.GetString()!.Contains("trust")
         );
         Assert.True(File.Exists(Path.Combine(fixture.Root, ".codex", "config.toml")));
         CliResult doctor = DaemonTests.Direct(fixture.Root, ["doctor", "--json"]);

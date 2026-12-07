@@ -658,8 +658,7 @@ public sealed class SqliteStore : IMemoryStore, ISearchIndex, IDisposable
     public MemoryRecord InvalidateRecord(Guid id, string scopeId, string reason, string actor)
     {
         using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
-        MemoryRecord previous =
-            FindRecord(id, new HashSet<string> { scopeId })
+        MemoryRecord previous = FindRecord(id, new HashSet<string> { scopeId })
             ?? throw new SermofurException("not_found", "Object missing or inaccessible.");
         if (previous.Kind != RecordKind.Claim)
         {

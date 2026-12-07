@@ -132,8 +132,7 @@ public static class LocalPaths
             {
                 // A folder that can be crossed but not listed cannot tell the name on disk: the
                 // path would not have one stored form, so it is refused with its own reason.
-                string[] listed =
-                    Listed(current, part)
+                string[] listed = Listed(current, part)
                     ?? throw new SermofurException(
                         "invalid_path",
                         "A folder of the path cannot be listed; its names on disk cannot be checked."

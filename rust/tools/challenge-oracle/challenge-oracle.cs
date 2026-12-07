@@ -224,467 +224,432 @@ void ChallengeText(string scope, string text) =>
     );
 
 // ChallengeTests.IndependentContradictionIsSignaledAndCapsConfidence.
-Scenario(
-    "independent_contradiction",
-    () =>
-    {
-        Claim(Id(1), "workspace", "le build passe en 3 min", At(1));
-        Evidence(
-            Id(2),
-            Id(1),
-            "workspace",
-            EvidenceKind.SourceCode,
-            "pipeline.yml",
-            "ci",
-            User(At(2))
-        );
-        Challenge("workspace", Id(1));
-        Evidence(
-            Id(3),
-            Id(1),
-            "workspace",
-            EvidenceKind.HumanObservation,
-            "run 42 : 9 min",
-            "observation",
-            User(At(3, 120, 42)),
-            EvidenceRelation.Contradicts
-        );
-        Challenge("workspace", Id(1));
-        Claim(Id(4), "workspace", "le build passe en 9 min", At(4));
-        Challenge("workspace", Id(1));
-        Challenge("workspace", Id(4));
-    }
-);
+Scenario("independent_contradiction", () =>
+{
+    Claim(Id(1), "workspace", "le build passe en 3 min", At(1));
+    Evidence(Id(2), Id(1), "workspace", EvidenceKind.SourceCode, "pipeline.yml", "ci", User(At(2)));
+    Challenge("workspace", Id(1));
+    Evidence(
+        Id(3),
+        Id(1),
+        "workspace",
+        EvidenceKind.HumanObservation,
+        "run 42 : 9 min",
+        "observation",
+        User(At(3, 120, 42)),
+        EvidenceRelation.Contradicts
+    );
+    Challenge("workspace", Id(1));
+    Claim(Id(4), "workspace", "le build passe en 9 min", At(4));
+    Challenge("workspace", Id(1));
+    Challenge("workspace", Id(4));
+});
 
 // ChallengeTests.LlmContradictionIsNotedWithoutRefuting.
-Scenario(
-    "llm_contradiction",
-    () =>
+Scenario("llm_contradiction", () =>
+{
+    Claim(Id(1), "workspace", "l'API répond en JSON", At(1));
+    Evidence(Id(2), Id(1), "workspace", EvidenceKind.SourceCode, "api.cs", "code", User(At(2)));
+    Evidence(
+        Id(3),
+        Id(1),
+        "workspace",
+        EvidenceKind.LlmAssertion,
+        "elle répond en XML",
+        "llm",
+        Llm(At(3)),
+        EvidenceRelation.Contradicts
+    );
+    Challenge("workspace", Id(1));
+    // Every evidence kind, names in snake case; quotes and line breaks in the reference.
+    Claim(Id(10), "workspace", "chaque genre de preuve", At(4));
+    int n = 0;
+    foreach (EvidenceKind kind in Enum.GetValues<EvidenceKind>())
     {
-        Claim(Id(1), "workspace", "l'API répond en JSON", At(1));
-        Evidence(Id(2), Id(1), "workspace", EvidenceKind.SourceCode, "api.cs", "code", User(At(2)));
         Evidence(
-            Id(3),
-            Id(1),
+            Id(20 + n),
+            Id(10),
             "workspace",
-            EvidenceKind.LlmAssertion,
-            "elle répond en XML",
-            "llm",
-            Llm(At(3)),
+            kind,
+            $"réf \"{n}\"\r\n<b>&",
+            $"lignée {n}",
+            n % 2 == 0 ? User(At(5, -90, n)) : Llm(At(5, 330, n)),
             EvidenceRelation.Contradicts
         );
-        Challenge("workspace", Id(1));
-        // Every evidence kind, names in snake case; quotes and line breaks in the reference.
-        Claim(Id(10), "workspace", "chaque genre de preuve", At(4));
-        int n = 0;
-        foreach (EvidenceKind kind in Enum.GetValues<EvidenceKind>())
-        {
-            Evidence(
-                Id(20 + n),
-                Id(10),
-                "workspace",
-                kind,
-                $"réf \"{n}\"\r\n<b>&",
-                $"lignée {n}",
-                n % 2 == 0 ? User(At(5, -90, n)) : Llm(At(5, 330, n)),
-                EvidenceRelation.Contradicts
-            );
-            n++;
-        }
-        Challenge("workspace", Id(10));
+        n++;
     }
-);
+    Challenge("workspace", Id(10));
+});
 
 // ChallengeTests.FormatOneEvidenceReadsAsSupportWithoutSource: a format 1 payload signals
 // nothing; a relation or source written by hand reads as declared.
-Scenario(
-    "format_one_evidence",
-    () =>
-    {
-        Claim(Id(1), "workspace", "ancien format", At(1));
-        Raw(
-            Id(2),
-            "workspace",
-            RecordKind.Evidence,
-            KnowledgeStatus.Proposed,
-            """{"claimId":"00000000-0000-4000-8000-000000000001","kind":"source_code","reference":"r","lineageId":"l"}""",
-            User(At(2))
-        );
-        Challenge("workspace", Id(1));
-        Raw(
-            Id(3),
-            "workspace",
-            RecordKind.Evidence,
-            KnowledgeStatus.Proposed,
-            """{"claimId":"00000000-0000-4000-8000-000000000001","kind":"Execution","relation":"CONTRADICTS"}""",
-            User(At(3))
-        );
-        Challenge("workspace", Id(1));
-    }
-);
+Scenario("format_one_evidence", () =>
+{
+    Claim(Id(1), "workspace", "ancien format", At(1));
+    Raw(
+        Id(2),
+        "workspace",
+        RecordKind.Evidence,
+        KnowledgeStatus.Proposed,
+        """{"claimId":"00000000-0000-4000-8000-000000000001","kind":"source_code","reference":"r","lineageId":"l"}""",
+        User(At(2))
+    );
+    Challenge("workspace", Id(1));
+    Raw(
+        Id(3),
+        "workspace",
+        RecordKind.Evidence,
+        KnowledgeStatus.Proposed,
+        """{"claimId":"00000000-0000-4000-8000-000000000001","kind":"Execution","relation":"CONTRADICTS"}""",
+        User(At(3))
+    );
+    Challenge("workspace", Id(1));
+});
 
 // ChallengeTests.ChangedAndUnavailableSourcesAreSignaledWithTheirHashes: each state of a cited
 // source, on evidence of its own.
-Scenario(
-    "sources",
-    () =>
-    {
-        Source(Id(1), "workspace", "adr.md", SourceStatus.Indexed, HashA);
-        Source(Id(2), "workspace", "docs/changed.md", SourceStatus.Indexed, HashB);
-        Source(Id(3), "workspace", "docs/missing.md", SourceStatus.Missing, HashA);
-        Source(Id(4), "workspace", "docs/unreadable.md", SourceStatus.Unreadable, HashA);
-        Source(Id(5), "workspace", "image.bin", SourceStatus.Rejected, null);
-        Source(Id(6), "workspace", "docs/nohash.md", SourceStatus.Indexed, null);
-        Claim(Id(10), "workspace", "la base est postgres", At(1));
-        Evidence(
-            Id(11),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "adr.md",
-            "adr",
-            User(At(2)),
-            source: Id(1),
-            hash: HashA
-        );
-        Challenge("workspace", Id(10));
-        Evidence(
-            Id(12),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "changed",
-            "adr",
-            User(At(2)),
-            source: Id(2),
-            hash: HashA
-        );
-        Challenge("workspace", Id(10));
-        Evidence(
-            Id(13),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "missing",
-            "doc",
-            User(At(2)),
-            source: Id(3),
-            hash: HashA
-        );
-        Evidence(
-            Id(14),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "unreadable",
-            "doc",
-            User(At(2)),
-            source: Id(4),
-            hash: HashA
-        );
-        Evidence(
-            Id(15),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "rejected",
-            "doc",
-            User(At(2)),
-            source: Id(5),
-            hash: null
-        );
-        // Hashes compared as ordinal text, null included.
-        Evidence(
-            Id(16),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "case",
-            "doc",
-            User(At(2)),
-            source: Id(2),
-            hash: HashB.ToUpperInvariant()
-        );
-        Evidence(
-            Id(17),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "unrecorded",
-            "doc",
-            User(At(2)),
-            source: Id(1),
-            hash: null
-        );
-        Evidence(
-            Id(18),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "both null",
-            "doc",
-            User(At(2)),
-            source: Id(6),
-            hash: null
-        );
-        Evidence(
-            Id(19),
-            Id(10),
-            "workspace",
-            EvidenceKind.LocalDocumentation,
-            "now null",
-            "doc",
-            User(At(2)),
-            source: Id(6),
-            hash: HashA
-        );
-        Challenge("workspace", Id(10));
-    }
-);
+Scenario("sources", () =>
+{
+    Source(Id(1), "workspace", "adr.md", SourceStatus.Indexed, HashA);
+    Source(Id(2), "workspace", "docs/changed.md", SourceStatus.Indexed, HashB);
+    Source(Id(3), "workspace", "docs/missing.md", SourceStatus.Missing, HashA);
+    Source(Id(4), "workspace", "docs/unreadable.md", SourceStatus.Unreadable, HashA);
+    Source(Id(5), "workspace", "image.bin", SourceStatus.Rejected, null);
+    Source(Id(6), "workspace", "docs/nohash.md", SourceStatus.Indexed, null);
+    Claim(Id(10), "workspace", "la base est postgres", At(1));
+    Evidence(
+        Id(11),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "adr.md",
+        "adr",
+        User(At(2)),
+        source: Id(1),
+        hash: HashA
+    );
+    Challenge("workspace", Id(10));
+    Evidence(
+        Id(12),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "changed",
+        "adr",
+        User(At(2)),
+        source: Id(2),
+        hash: HashA
+    );
+    Challenge("workspace", Id(10));
+    Evidence(
+        Id(13),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "missing",
+        "doc",
+        User(At(2)),
+        source: Id(3),
+        hash: HashA
+    );
+    Evidence(
+        Id(14),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "unreadable",
+        "doc",
+        User(At(2)),
+        source: Id(4),
+        hash: HashA
+    );
+    Evidence(
+        Id(15),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "rejected",
+        "doc",
+        User(At(2)),
+        source: Id(5),
+        hash: null
+    );
+    // Hashes compared as ordinal text, null included.
+    Evidence(
+        Id(16),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "case",
+        "doc",
+        User(At(2)),
+        source: Id(2),
+        hash: HashB.ToUpperInvariant()
+    );
+    Evidence(
+        Id(17),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "unrecorded",
+        "doc",
+        User(At(2)),
+        source: Id(1),
+        hash: null
+    );
+    Evidence(
+        Id(18),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "both null",
+        "doc",
+        User(At(2)),
+        source: Id(6),
+        hash: null
+    );
+    Evidence(
+        Id(19),
+        Id(10),
+        "workspace",
+        EvidenceKind.LocalDocumentation,
+        "now null",
+        "doc",
+        User(At(2)),
+        source: Id(6),
+        hash: HashA
+    );
+    Challenge("workspace", Id(10));
+});
 
 // ChallengeTests.EvidenceCitingASourceMovedToANarrowerScopeIsUnavailableWithoutItsPath, an
 // unknown source, a source of a sibling, and a cited identifier that is not a source.
-Scenario(
-    "unreachable_sources",
-    () =>
-    {
-        AddScope("a", ScopeKind.Client, "workspace", "a");
-        AddScope("b", ScopeKind.Client, "workspace", "b");
-        Source(Id(1), "a", "a/plan.md", SourceStatus.Indexed, HashA);
-        Claim(Id(10), "workspace", "le plan existe", At(1));
-        Evidence(
-            Id(11),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "plan",
-            "plan",
-            User(At(2)),
-            source: Id(1),
-            hash: HashA
-        );
-        Challenge("workspace", Id(10));
-        Challenge("a", Id(10));
-        Challenge("b", Id(10));
-        Evidence(
-            Id(12),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "inconnue",
-            "plan",
-            User(At(2)),
-            source: Id(99),
-            hash: HashA
-        );
-        Claim(Id(20), "workspace", "un claim cité comme source", At(3));
-        Evidence(
-            Id(13),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "claim",
-            "plan",
-            User(At(2)),
-            source: Id(20),
-            hash: null
-        );
-        Evidence(
-            Id(14),
-            Id(10),
-            "workspace",
-            EvidenceKind.ProjectDecision,
-            "claim haché",
-            "plan",
-            User(At(2)),
-            source: Id(20),
-            hash: HashA
-        );
-        Challenge("workspace", Id(10));
-        Challenge("a", Id(10));
-    }
-);
+Scenario("unreachable_sources", () =>
+{
+    AddScope("a", ScopeKind.Client, "workspace", "a");
+    AddScope("b", ScopeKind.Client, "workspace", "b");
+    Source(Id(1), "a", "a/plan.md", SourceStatus.Indexed, HashA);
+    Claim(Id(10), "workspace", "le plan existe", At(1));
+    Evidence(
+        Id(11),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "plan",
+        "plan",
+        User(At(2)),
+        source: Id(1),
+        hash: HashA
+    );
+    Challenge("workspace", Id(10));
+    Challenge("a", Id(10));
+    Challenge("b", Id(10));
+    Evidence(
+        Id(12),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "inconnue",
+        "plan",
+        User(At(2)),
+        source: Id(99),
+        hash: HashA
+    );
+    Claim(Id(20), "workspace", "un claim cité comme source", At(3));
+    Evidence(
+        Id(13),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "claim",
+        "plan",
+        User(At(2)),
+        source: Id(20),
+        hash: null
+    );
+    Evidence(
+        Id(14),
+        Id(10),
+        "workspace",
+        EvidenceKind.ProjectDecision,
+        "claim haché",
+        "plan",
+        User(At(2)),
+        source: Id(20),
+        hash: HashA
+    );
+    Challenge("workspace", Id(10));
+    Challenge("a", Id(10));
+});
 
 // ChallengeTests.StatusAndReviewDateAreSignaled, then every status, the history, the review
 // date with an offset, and the interleaving of the signals of each evidence.
-Scenario(
-    "status_and_review",
-    () =>
-    {
-        Claim(Id(1), "workspace", "ancien fait", At(1));
-        Invalidate(Id(1), "workspace", "remplacé par la v2");
-        Challenge("workspace", Id(1));
-        Claim(Id(2), "workspace", "fait à revoir", At(2), review: past);
-        Challenge("workspace", Id(2));
-        Claim(Id(3), "workspace", "fait à revoir plus tard", At(3), review: future);
-        Challenge("workspace", Id(3));
-        Claim(Id(4), "workspace", "fait remplacé", At(4), KnowledgeStatus.Superseded, pastOffset);
-        Challenge("workspace", Id(4));
-        Claim(Id(5), "workspace", "fait invalidé sans motif", At(5), KnowledgeStatus.Invalidated);
-        Challenge("workspace", Id(5));
-        Invalidate(Id(5), "workspace", "");
-        Challenge("workspace", Id(5));
-        Claim(Id(6), "workspace", "fait actif", At(6), KnowledgeStatus.Active);
-        Claim(Id(7), "workspace", "fait brouillon", At(7), KnowledgeStatus.Draft);
-        Challenge("workspace", Id(6));
-        Challenge("workspace", Id(7));
-        // Evidence in list order: each contradiction before its own source signal.
-        Source(Id(30), "workspace", "docs/a.md", SourceStatus.Indexed, HashB);
-        Source(Id(31), "workspace", "docs/b.md", SourceStatus.Missing, HashA);
-        Claim(Id(8), "workspace", "fait très contesté", At(8), review: past);
-        Invalidate(Id(8), "workspace", "trop de doutes");
-        Invalidate(Id(8), "workspace", "second motif");
-        Evidence(
-            Id(43),
-            Id(8),
-            "workspace",
-            EvidenceKind.Execution,
-            "e3",
-            "x",
-            User(At(9)),
-            EvidenceRelation.Contradicts,
-            Id(31),
-            HashA
-        );
-        Evidence(
-            Id(41),
-            Id(8),
-            "workspace",
-            EvidenceKind.Execution,
-            "e1",
-            "x",
-            User(At(9)),
-            EvidenceRelation.Supports,
-            Id(30),
-            HashA
-        );
-        Evidence(
-            Id(42),
-            Id(8),
-            "workspace",
-            EvidenceKind.Execution,
-            "e2",
-            "y",
-            Llm(At(9)),
-            EvidenceRelation.Contradicts,
-            Id(30),
-            HashA
-        );
-        Evidence(
-            Id(44),
-            Id(1),
-            "workspace",
-            EvidenceKind.Execution,
-            "autre claim",
-            "x",
-            User(At(9)),
-            EvidenceRelation.Contradicts
-        );
-        Challenge("workspace", Id(8));
-    }
-);
+Scenario("status_and_review", () =>
+{
+    Claim(Id(1), "workspace", "ancien fait", At(1));
+    Invalidate(Id(1), "workspace", "remplacé par la v2");
+    Challenge("workspace", Id(1));
+    Claim(Id(2), "workspace", "fait à revoir", At(2), review: past);
+    Challenge("workspace", Id(2));
+    Claim(Id(3), "workspace", "fait à revoir plus tard", At(3), review: future);
+    Challenge("workspace", Id(3));
+    Claim(Id(4), "workspace", "fait remplacé", At(4), KnowledgeStatus.Superseded, pastOffset);
+    Challenge("workspace", Id(4));
+    Claim(Id(5), "workspace", "fait invalidé sans motif", At(5), KnowledgeStatus.Invalidated);
+    Challenge("workspace", Id(5));
+    Invalidate(Id(5), "workspace", "");
+    Challenge("workspace", Id(5));
+    Claim(Id(6), "workspace", "fait actif", At(6), KnowledgeStatus.Active);
+    Claim(Id(7), "workspace", "fait brouillon", At(7), KnowledgeStatus.Draft);
+    Challenge("workspace", Id(6));
+    Challenge("workspace", Id(7));
+    // Evidence in list order: each contradiction before its own source signal.
+    Source(Id(30), "workspace", "docs/a.md", SourceStatus.Indexed, HashB);
+    Source(Id(31), "workspace", "docs/b.md", SourceStatus.Missing, HashA);
+    Claim(Id(8), "workspace", "fait très contesté", At(8), review: past);
+    Invalidate(Id(8), "workspace", "trop de doutes");
+    Invalidate(Id(8), "workspace", "second motif");
+    Evidence(
+        Id(43),
+        Id(8),
+        "workspace",
+        EvidenceKind.Execution,
+        "e3",
+        "x",
+        User(At(9)),
+        EvidenceRelation.Contradicts,
+        Id(31),
+        HashA
+    );
+    Evidence(
+        Id(41),
+        Id(8),
+        "workspace",
+        EvidenceKind.Execution,
+        "e1",
+        "x",
+        User(At(9)),
+        EvidenceRelation.Supports,
+        Id(30),
+        HashA
+    );
+    Evidence(
+        Id(42),
+        Id(8),
+        "workspace",
+        EvidenceKind.Execution,
+        "e2",
+        "y",
+        Llm(At(9)),
+        EvidenceRelation.Contradicts,
+        Id(30),
+        HashA
+    );
+    Evidence(
+        Id(44),
+        Id(1),
+        "workspace",
+        EvidenceKind.Execution,
+        "autre claim",
+        "x",
+        User(At(9)),
+        EvidenceRelation.Contradicts
+    );
+    Challenge("workspace", Id(8));
+});
 
 // ChallengeTests.CloseClaimsAreToConfrontNeverContradictionsAndNothingIsWritten.
-Scenario(
-    "close_claims",
-    () =>
+Scenario("close_claims", () =>
+{
+    Claim(Id(1), "workspace", "le cache redis expire après une heure", At(1));
+    for (int index = 0; index < 5; index++)
     {
-        Claim(Id(1), "workspace", "le cache redis expire après une heure", At(1));
-        for (int index = 0; index < 5; index++)
-        {
-            Claim(Id(2 + index), "workspace", $"redis expire {index}", At(2 + index));
-        }
-        Challenge("workspace", Id(1));
-        ChallengeText("workspace", "redis expire vite");
-        // Never a RETEX or a source; non-applicable claims are left out.
-        Raw(
-            Id(20),
-            "workspace",
-            RecordKind.Retex,
-            KnowledgeStatus.Draft,
-            RecordJson.Write(new RetexContent("orage", "orage", "orage")),
-            User(At(9))
-        );
-        Claim(Id(21), "workspace", "orage orage", At(9), KnowledgeStatus.Invalidated);
-        Claim(Id(22), "workspace", "orage prévu", At(9));
-        Evidence(Id(23), Id(22), "workspace", EvidenceKind.SourceCode, "meteo", "m", User(At(9)));
-        ChallengeText("workspace", "orage");
-        Challenge("workspace", Id(22));
-        Challenge("workspace", Id(21));
-        ChallengeText("workspace", "introuvable");
+        Claim(Id(2 + index), "workspace", $"redis expire {index}", At(2 + index));
     }
-);
+    Challenge("workspace", Id(1));
+    ChallengeText("workspace", "redis expire vite");
+    // Never a RETEX or a source; non-applicable claims are left out.
+    Raw(
+        Id(20),
+        "workspace",
+        RecordKind.Retex,
+        KnowledgeStatus.Draft,
+        RecordJson.Write(new RetexContent("orage", "orage", "orage")),
+        User(At(9))
+    );
+    Claim(Id(21), "workspace", "orage orage", At(9), KnowledgeStatus.Invalidated);
+    Claim(Id(22), "workspace", "orage prévu", At(9));
+    Evidence(Id(23), Id(22), "workspace", EvidenceKind.SourceCode, "meteo", "m", User(At(9)));
+    ChallengeText("workspace", "orage");
+    Challenge("workspace", Id(22));
+    Challenge("workspace", Id(21));
+    ChallengeText("workspace", "introuvable");
+});
 
 // ChallengeTests.ClaimOfAnotherClientAnswersLikeAnUnknownIdentifier, then other kinds and the
 // scopes that see a claim.
-Scenario(
-    "visibility",
-    () =>
-    {
-        AddScope("a", ScopeKind.Client, "workspace", "a");
-        AddScope("b", ScopeKind.Client, "workspace", "b");
-        AddScope("p", ScopeKind.Project, "a", "a/p");
-        Claim(Id(1), "a", "secret de a", At(1));
-        Challenge("b", Id(1));
-        Challenge("b", Id(99));
-        ChallengeText("b", "secret");
-        Challenge("a", Id(1));
-        Challenge("p", Id(1));
-        Challenge("workspace", Id(1));
-        ChallengeText("p", "secret");
-        // Evidence shares the scope of its claim; narrower scopes see it too.
-        Evidence(
-            Id(2),
-            Id(1),
-            "a",
-            EvidenceKind.Execution,
-            "test",
-            "t",
-            User(At(2)),
-            EvidenceRelation.Contradicts
-        );
-        Challenge("a", Id(1));
-        Challenge("p", Id(1));
-        Challenge("b", Id(1));
-        // Other kinds answer like an unknown identifier.
-        Source(Id(3), "a", "a/doc.md", SourceStatus.Indexed, HashA);
-        Raw(
-            Id(4),
-            "a",
-            RecordKind.Retex,
-            KnowledgeStatus.Draft,
-            RecordJson.Write(new RetexContent("e", "i", "n")),
-            User(At(3))
-        );
-        Challenge("a", Id(2));
-        Challenge("p", Id(2));
-        Challenge("a", Id(3));
-        Challenge("a", Id(4));
-        Challenge("nowhere", Id(1));
-        ChallengeText("nowhere", "secret");
-    }
-);
+Scenario("visibility", () =>
+{
+    AddScope("a", ScopeKind.Client, "workspace", "a");
+    AddScope("b", ScopeKind.Client, "workspace", "b");
+    AddScope("p", ScopeKind.Project, "a", "a/p");
+    Claim(Id(1), "a", "secret de a", At(1));
+    Challenge("b", Id(1));
+    Challenge("b", Id(99));
+    ChallengeText("b", "secret");
+    Challenge("a", Id(1));
+    Challenge("p", Id(1));
+    Challenge("workspace", Id(1));
+    ChallengeText("p", "secret");
+    // Evidence shares the scope of its claim; narrower scopes see it too.
+    Evidence(
+        Id(2),
+        Id(1),
+        "a",
+        EvidenceKind.Execution,
+        "test",
+        "t",
+        User(At(2)),
+        EvidenceRelation.Contradicts
+    );
+    Challenge("a", Id(1));
+    Challenge("p", Id(1));
+    Challenge("b", Id(1));
+    // Other kinds answer like an unknown identifier.
+    Source(Id(3), "a", "a/doc.md", SourceStatus.Indexed, HashA);
+    Raw(
+        Id(4),
+        "a",
+        RecordKind.Retex,
+        KnowledgeStatus.Draft,
+        RecordJson.Write(new RetexContent("e", "i", "n")),
+        User(At(3))
+    );
+    Challenge("a", Id(2));
+    Challenge("p", Id(2));
+    Challenge("a", Id(3));
+    Challenge("a", Id(4));
+    Challenge("nowhere", Id(1));
+    ChallengeText("nowhere", "secret");
+});
 
 // Refusals of a text, then a claim whose text holds no searchable term.
-Scenario(
-    "refusals",
-    () =>
-    {
-        Claim(Id(1), "workspace", "!? \" --", At(1));
-        Claim(Id(2), "workspace", "cache chaud", At(2));
-        ChallengeText("workspace", "cache");
-        ChallengeText("workspace", "");
-        ChallengeText("workspace", " \t\n");
-        ChallengeText("workspace", "!? \" --");
-        ChallengeText("workspace", "a\0b");
-        ChallengeText("workspace", new string('x', 16384));
-        ChallengeText("workspace", new string('x', 16385));
-        ChallengeText("workspace", "\"cache\" OR *");
-        Challenge("workspace", Id(1));
-        Invalidate(Id(1), "workspace", "vide");
-        Challenge("workspace", Id(1));
-    }
-);
+Scenario("refusals", () =>
+{
+    Claim(Id(1), "workspace", "!? \" --", At(1));
+    Claim(Id(2), "workspace", "cache chaud", At(2));
+    ChallengeText("workspace", "cache");
+    ChallengeText("workspace", "");
+    ChallengeText("workspace", " \t\n");
+    ChallengeText("workspace", "!? \" --");
+    ChallengeText("workspace", "a\0b");
+    ChallengeText("workspace", new string('x', 16384));
+    ChallengeText("workspace", new string('x', 16385));
+    ChallengeText("workspace", "\"cache\" OR *");
+    Challenge("workspace", Id(1));
+    Invalidate(Id(1), "workspace", "vide");
+    Challenge("workspace", Id(1));
+});
 
 store = null!;
 JsonObject result = new()

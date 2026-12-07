@@ -139,9 +139,8 @@ public class SourceTests
         string paragraph = string.Concat(Enumerable.Repeat("mot 😀 ", 900));
         string text = paragraph + "\n\ncourt\n\n" + paragraph;
         IReadOnlyList<SearchDocument> passages = SourcePassages.Split(text);
-        Assert.All(
-            passages,
-            passage => Assert.InRange(passage.Text.Length, 1, SourceLimits.MaxPassageLength)
+        Assert.All(passages, passage =>
+            Assert.InRange(passage.Text.Length, 1, SourceLimits.MaxPassageLength)
         );
         Assert.All(passages, passage => Assert.False(char.IsHighSurrogate(passage.Text[^1])));
         Assert.Equal(
@@ -166,9 +165,8 @@ public class SourceTests
         MemoryRecord second = sources.Add(leaving, TestInstance.User);
         string firstHash = SourceService.Content(first).Hash;
 
-        Assert.All(
-            sources.Reindex(null, "tester"),
-            entry => Assert.Equal(ReindexOutcome.Unchanged, entry.Outcome)
+        Assert.All(sources.Reindex(null, "tester"), entry =>
+            Assert.Equal(ReindexOutcome.Unchanged, entry.Outcome)
         );
 
         File.WriteAllText(changing, "seconde version");
@@ -440,9 +438,8 @@ public class SourceTests
             "/" + Path.GetFileName(typed),
             "/" + SourceService.Content(second).RelativePath
         );
-        Assert.All(
-            fixture.Sources(store).Reindex(null, "tester"),
-            entry => Assert.Equal(ReindexOutcome.Unchanged, entry.Outcome)
+        Assert.All(fixture.Sources(store).Reindex(null, "tester"), entry =>
+            Assert.Equal(ReindexOutcome.Unchanged, entry.Outcome)
         );
     }
 

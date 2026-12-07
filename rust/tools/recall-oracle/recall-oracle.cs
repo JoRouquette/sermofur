@@ -273,342 +273,290 @@ void Close(string scope, string text, Guid? exclude = null) =>
     );
 
 // RecallTests.RecallReturnsAtMostThreeExplainedResultsInAStableOrder.
-Scenario(
-    "stable_order",
-    () =>
+Scenario("stable_order", () =>
+{
+    for (int n = 0; n < 5; n++)
     {
-        for (int n = 0; n < 5; n++)
-        {
-            Claim(Id(n + 1), "workspace", $"le cache {n} se vide au déploiement", At(1 + n));
-        }
-        Retex(Id(6), "workspace", "Cache vidé", "Lenteur", "Préchauffer le cache", At(7));
-        Recall("workspace", "CACHE déploiement");
-        Recall("workspace", "CACHE déploiement");
-        Recall("workspace", "cache", 1);
-        Recall("workspace", "cache", 2);
-        Recall("workspace", "préchauffer lenteur");
+        Claim(Id(n + 1), "workspace", $"le cache {n} se vide au déploiement", At(1 + n));
     }
-);
+    Retex(Id(6), "workspace", "Cache vidé", "Lenteur", "Préchauffer le cache", At(7));
+    Recall("workspace", "CACHE déploiement");
+    Recall("workspace", "CACHE déploiement");
+    Recall("workspace", "cache", 1);
+    Recall("workspace", "cache", 2);
+    Recall("workspace", "préchauffer lenteur");
+});
 
 // RecallTests.ConfidenceCanLiftALessRelevantClaimAboveTheMostRelevantOne.
-Scenario(
-    "confidence_lift",
-    () =>
+Scenario("confidence_lift", () =>
+{
+    Claim(Id(1), "workspace", "le cache se vide", At(1));
+    Claim(Id(2), "workspace", "le cache se vide au redémarrage", At(2));
+    for (int n = 0; n < 4; n++)
     {
-        Claim(Id(1), "workspace", "le cache se vide", At(1));
-        Claim(Id(2), "workspace", "le cache se vide au redémarrage", At(2));
-        for (int n = 0; n < 4; n++)
-        {
-            Claim(
-                Id(3 + n),
-                "workspace",
-                $"le cache {n} se vide rarement selon les mesures du lot",
-                At(3 + n)
-            );
-        }
-        Recall("workspace", "cache vide");
-        Evidence(Id(10), Id(2), "workspace", EvidenceKind.SourceCode, "code", User(At(10)));
-        for (int limit = 1; limit <= RecallService.MaxResults; limit++)
-        {
-            Recall("workspace", "cache vide", limit);
-        }
+        Claim(
+            Id(3 + n),
+            "workspace",
+            $"le cache {n} se vide rarement selon les mesures du lot",
+            At(3 + n)
+        );
     }
-);
+    Recall("workspace", "cache vide");
+    Evidence(Id(10), Id(2), "workspace", EvidenceKind.SourceCode, "code", User(At(10)));
+    for (int limit = 1; limit <= RecallService.MaxResults; limit++)
+    {
+        Recall("workspace", "cache vide", limit);
+    }
+});
 
 // Each weight, alone on a token of its own, then all together on a shared token.
-Scenario(
-    "weights",
-    () =>
-    {
-        Claim(Id(1), "workspace", "alpha none", At(1));
-        Claim(Id(2), "workspace", "alpha medium", At(1));
-        Evidence(Id(12), Id(2), "workspace", EvidenceKind.HumanObservation, "l", User(At(2)));
-        Claim(Id(3), "workspace", "alpha high", At(1));
-        Evidence(Id(13), Id(3), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
-        Claim(Id(4), "workspace", "alpha capped", At(1));
-        Evidence(Id(14), Id(4), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
-        Evidence(
-            Id(24),
-            Id(4),
-            "workspace",
-            EvidenceKind.Execution,
-            "m",
-            User(At(2)),
-            EvidenceRelation.Contradicts
-        );
-        Claim(Id(5), "workspace", "alpha llm", At(1));
-        Evidence(Id(15), Id(5), "workspace", EvidenceKind.SourceCode, "l", Llm(At(2)));
-        Claim(Id(6), "workspace", "alpha overdue", At(1), review: past);
-        Evidence(Id(16), Id(6), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
-        Claim(Id(7), "workspace", "alpha later", At(1), review: future, lastVerified: At(3, 60));
-        Evidence(
-            Id(17),
-            Id(7),
-            "workspace",
-            EvidenceKind.AuthoritativeDocumentation,
-            "l",
-            User(At(2))
-        );
-        Claim(Id(8), "workspace", "alpha draft", At(1), KnowledgeStatus.Draft);
-        Evidence(Id(18), Id(8), "workspace", EvidenceKind.ProjectDecision, "l", User(At(2)));
-        foreach (
-            string token in new[]
-            {
-                "none",
-                "medium",
-                "high",
-                "capped",
-                "llm",
-                "overdue",
-                "later",
-                "draft",
-            }
-        )
+Scenario("weights", () =>
+{
+    Claim(Id(1), "workspace", "alpha none", At(1));
+    Claim(Id(2), "workspace", "alpha medium", At(1));
+    Evidence(Id(12), Id(2), "workspace", EvidenceKind.HumanObservation, "l", User(At(2)));
+    Claim(Id(3), "workspace", "alpha high", At(1));
+    Evidence(Id(13), Id(3), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
+    Claim(Id(4), "workspace", "alpha capped", At(1));
+    Evidence(Id(14), Id(4), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
+    Evidence(
+        Id(24),
+        Id(4),
+        "workspace",
+        EvidenceKind.Execution,
+        "m",
+        User(At(2)),
+        EvidenceRelation.Contradicts
+    );
+    Claim(Id(5), "workspace", "alpha llm", At(1));
+    Evidence(Id(15), Id(5), "workspace", EvidenceKind.SourceCode, "l", Llm(At(2)));
+    Claim(Id(6), "workspace", "alpha overdue", At(1), review: past);
+    Evidence(Id(16), Id(6), "workspace", EvidenceKind.SourceCode, "l", User(At(2)));
+    Claim(Id(7), "workspace", "alpha later", At(1), review: future, lastVerified: At(3, 60));
+    Evidence(Id(17), Id(7), "workspace", EvidenceKind.AuthoritativeDocumentation, "l", User(At(2)));
+    Claim(Id(8), "workspace", "alpha draft", At(1), KnowledgeStatus.Draft);
+    Evidence(Id(18), Id(8), "workspace", EvidenceKind.ProjectDecision, "l", User(At(2)));
+    foreach (
+        string token in new[]
         {
-            Recall("workspace", token);
+            "none",
+            "medium",
+            "high",
+            "capped",
+            "llm",
+            "overdue",
+            "later",
+            "draft",
         }
-        Recall("workspace", "alpha");
-        Recall("workspace", "alpha", 1);
-        Recall("workspace", "alpha none medium high");
+    )
+    {
+        Recall("workspace", token);
     }
-);
+    Recall("workspace", "alpha");
+    Recall("workspace", "alpha", 1);
+    Recall("workspace", "alpha none medium high");
+});
 
 // RecallTests.ContentOfASiblingNeverChangesPresenceOrderOrScoreOfVisibleResults.
-Scenario(
-    "sibling_isolation",
-    () =>
+Scenario("sibling_isolation", () =>
+{
+    AddScope("a", ScopeKind.Client, "workspace", "a");
+    AddScope("b", ScopeKind.Client, "workspace", "b");
+    Claim(Id(1), "a", "migration de la base postgres", At(1));
+    Claim(Id(2), "a", "postgres tourne en version 16", At(2));
+    Claim(Id(3), "a", "la migration se fait la nuit", At(3));
+    Recall("a", "migration postgres");
+    for (int n = 0; n < 20; n++)
     {
-        AddScope("a", ScopeKind.Client, "workspace", "a");
-        AddScope("b", ScopeKind.Client, "workspace", "b");
-        Claim(Id(1), "a", "migration de la base postgres", At(1));
-        Claim(Id(2), "a", "postgres tourne en version 16", At(2));
-        Claim(Id(3), "a", "la migration se fait la nuit", At(3));
-        Recall("a", "migration postgres");
-        for (int n = 0; n < 20; n++)
-        {
-            Claim(Id(10 + n), "b", "postgres postgres postgres migration", At(4, 0, n));
-        }
-        Source(Id(40), "b", "b/doc.md", "migration postgres migration postgres", At(5));
-        Recall("a", "migration postgres");
-        Recall("b", "migration postgres");
-        Recall("workspace", "migration postgres");
+        Claim(Id(10 + n), "b", "postgres postgres postgres migration", At(4, 0, n));
     }
-);
+    Source(Id(40), "b", "b/doc.md", "migration postgres migration postgres", At(5));
+    Recall("a", "migration postgres");
+    Recall("b", "migration postgres");
+    Recall("workspace", "migration postgres");
+});
 
 // Visibility follows the ancestors only.
-Scenario(
-    "nested_scopes",
-    () =>
-    {
-        AddScope("c", ScopeKind.Client, "workspace", "c");
-        AddScope("p", ScopeKind.Project, "c", "c/p");
-        AddScope("r", ScopeKind.Repository, "p", "c/p/r");
-        Claim(Id(1), "workspace", "kappa racine", At(1));
-        Claim(Id(2), "c", "kappa client", At(2));
-        Claim(Id(3), "p", "kappa projet", At(3));
-        Claim(Id(4), "r", "kappa dépôt", At(4));
-        Recall("workspace", "kappa");
-        Recall("c", "kappa");
-        Recall("p", "kappa");
-        Recall("r", "kappa");
-        Recall("r", "dépôt");
-        Recall("p", "dépôt");
-    }
-);
+Scenario("nested_scopes", () =>
+{
+    AddScope("c", ScopeKind.Client, "workspace", "c");
+    AddScope("p", ScopeKind.Project, "c", "c/p");
+    AddScope("r", ScopeKind.Repository, "p", "c/p/r");
+    Claim(Id(1), "workspace", "kappa racine", At(1));
+    Claim(Id(2), "c", "kappa client", At(2));
+    Claim(Id(3), "p", "kappa projet", At(3));
+    Claim(Id(4), "r", "kappa dépôt", At(4));
+    Recall("workspace", "kappa");
+    Recall("c", "kappa");
+    Recall("p", "kappa");
+    Recall("r", "kappa");
+    Recall("r", "dépôt");
+    Recall("p", "dépôt");
+});
 
 // RecallTests.NonApplicableKnowledgeIsNeverPresentedAsAFact, then the complement order.
-Scenario(
-    "not_applicable",
-    () =>
-    {
-        Claim(Id(1), "workspace", "redis redis redis redis cache", At(1));
-        Invalidate(Id(1), "workspace");
-        Claim(Id(2), "workspace", "le cache utilise valkey, pas redis", At(2));
-        Recall("workspace", "redis");
-        Recall("workspace", "redis", 1);
-        Recall("workspace", "redis", 2);
-        Claim(Id(3), "workspace", "redis remplacé", At(3), KnowledgeStatus.Superseded);
-        Retex(
-            Id(4),
-            "workspace",
-            "redis tombé",
-            "panne",
-            "surveiller",
-            At(4),
-            KnowledgeStatus.Superseded
-        );
-        Claim(Id(5), "workspace", "redis redis encore", At(5), KnowledgeStatus.Invalidated);
-        Recall("workspace", "redis");
-        Recall("workspace", "redis", 1);
-        Recall("workspace", "redis", 2);
-        Recall("workspace", "panne");
-        Close("workspace", "redis");
-    }
-);
+Scenario("not_applicable", () =>
+{
+    Claim(Id(1), "workspace", "redis redis redis redis cache", At(1));
+    Invalidate(Id(1), "workspace");
+    Claim(Id(2), "workspace", "le cache utilise valkey, pas redis", At(2));
+    Recall("workspace", "redis");
+    Recall("workspace", "redis", 1);
+    Recall("workspace", "redis", 2);
+    Claim(Id(3), "workspace", "redis remplacé", At(3), KnowledgeStatus.Superseded);
+    Retex(
+        Id(4),
+        "workspace",
+        "redis tombé",
+        "panne",
+        "surveiller",
+        At(4),
+        KnowledgeStatus.Superseded
+    );
+    Claim(Id(5), "workspace", "redis redis encore", At(5), KnowledgeStatus.Invalidated);
+    Recall("workspace", "redis");
+    Recall("workspace", "redis", 1);
+    Recall("workspace", "redis", 2);
+    Recall("workspace", "panne");
+    Close("workspace", "redis");
+});
 
 // RecallTests.SourcesComeBackWithTheirBestPassageAndFreshness, plus several passages.
-Scenario(
-    "sources",
-    () =>
-    {
-        string filler = string.Join("\n\n", Enumerable.Repeat(new string('x', 1500), 3));
-        Source(
-            Id(1),
-            "workspace",
-            "guide.md",
-            filler + "\n\nLe préchauffage du cache prend dix minutes.\n\n" + filler,
-            At(1)
-        );
-        Recall("workspace", "prechauffage");
-        Source(
-            Id(2),
-            "workspace",
-            "notes/multi.md",
-            string.Join(
-                "\n\n",
-                Enumerable.Range(0, 6).Select(n => new string('y', 1200) + $" omega{n % 3} delta")
-            ),
-            At(2)
-        );
-        Source(Id(3), "workspace", "image.bin", "omega omega", At(3), SourceStatus.Rejected);
-        Claim(Id(4), "workspace", "omega1 delta en clair", At(4));
-        Retex(Id(5), "workspace", "omega1", "delta", "rien", At(5));
-        // Passages of an object that has no record: never a result.
-        InsertPassages(Id(6), "workspace", [new SearchDocument(0, "omega1 orphelin")]);
-        Recall("workspace", "omega1");
-        Recall("workspace", "omega2 delta");
-        Recall("workspace", "delta", 2);
-        Close("workspace", "omega1 delta");
-        Close("workspace", "omega1 delta", Id(4));
-    }
-);
+Scenario("sources", () =>
+{
+    string filler = string.Join("\n\n", Enumerable.Repeat(new string('x', 1500), 3));
+    Source(
+        Id(1),
+        "workspace",
+        "guide.md",
+        filler + "\n\nLe préchauffage du cache prend dix minutes.\n\n" + filler,
+        At(1)
+    );
+    Recall("workspace", "prechauffage");
+    Source(
+        Id(2),
+        "workspace",
+        "notes/multi.md",
+        string.Join(
+            "\n\n",
+            Enumerable.Range(0, 6).Select(n => new string('y', 1200) + $" omega{n % 3} delta")
+        ),
+        At(2)
+    );
+    Source(Id(3), "workspace", "image.bin", "omega omega", At(3), SourceStatus.Rejected);
+    Claim(Id(4), "workspace", "omega1 delta en clair", At(4));
+    Retex(Id(5), "workspace", "omega1", "delta", "rien", At(5));
+    // Passages of an object that has no record: never a result.
+    InsertPassages(Id(6), "workspace", [new SearchDocument(0, "omega1 orphelin")]);
+    Recall("workspace", "omega1");
+    Recall("workspace", "omega2 delta");
+    Recall("workspace", "delta", 2);
+    Close("workspace", "omega1 delta");
+    Close("workspace", "omega1 delta", Id(4));
+});
 
 // RecallTests.QuestionSyntaxIsPlainText.
-Scenario(
-    "plain_text",
-    () =>
-    {
-        Claim(Id(1), "workspace", "cache chaud", At(1));
-        Recall("workspace", "\"cache\" OR *");
-        Recall("workspace", "NEAR(cache, x) AND col:text");
-        Recall("workspace", "introuvable");
-        Recall("workspace", "cache^2 -chaud \"chaud");
-    }
-);
+Scenario("plain_text", () =>
+{
+    Claim(Id(1), "workspace", "cache chaud", At(1));
+    Recall("workspace", "\"cache\" OR *");
+    Recall("workspace", "NEAR(cache, x) AND col:text");
+    Recall("workspace", "introuvable");
+    Recall("workspace", "cache^2 -chaud \"chaud");
+});
 
 // Refusals and their order: text before limit, terms after limit.
-Scenario(
-    "refusals",
-    () =>
-    {
-        Recall("workspace", "cache");
-        Recall("workspace", "");
-        Recall("workspace", " \t\n");
-        Recall("workspace", "!? \" --");
-        Recall("workspace", "!? \" --", 0);
-        Recall("workspace", "", 0);
-        Recall("workspace", "cache", 0);
-        Recall("workspace", "cache", 4);
-        Recall("workspace", "cache", -1);
-        Recall("workspace", "a\0b");
-        Recall("workspace", new string('x', 16384));
-        Recall("workspace", new string('x', 16385));
-        Recall("nowhere", "cache");
-        Close("workspace", "");
-        Close("workspace", "!?");
-        Close("workspace", "cache");
-    }
-);
+Scenario("refusals", () =>
+{
+    Recall("workspace", "cache");
+    Recall("workspace", "");
+    Recall("workspace", " \t\n");
+    Recall("workspace", "!? \" --");
+    Recall("workspace", "!? \" --", 0);
+    Recall("workspace", "", 0);
+    Recall("workspace", "cache", 0);
+    Recall("workspace", "cache", 4);
+    Recall("workspace", "cache", -1);
+    Recall("workspace", "a\0b");
+    Recall("workspace", new string('x', 16384));
+    Recall("workspace", new string('x', 16385));
+    Recall("nowhere", "cache");
+    Close("workspace", "");
+    Close("workspace", "!?");
+    Close("workspace", "cache");
+});
 
 // Equal scores: most recent first, then identifier (Guid.CompareTo), creation compared as an
 // instant.
-Scenario(
-    "ties",
-    () =>
-    {
-        Claim(Guid.Parse("80000000-0000-4000-8000-000000000001"), "workspace", "tie one", At(1));
-        Claim(Guid.Parse("7fffffff-0000-4000-8000-000000000001"), "workspace", "tie one", At(1));
-        Claim(
-            Guid.Parse("00000001-0000-4000-8000-000000000001"),
-            "workspace",
-            "tie one",
-            At(1, 60)
-        );
-        Claim(Guid.Parse("00000000-ffff-4000-8000-000000000001"), "workspace", "tie one", At(1));
-        Recall("workspace", "tie one");
-        Claim(Guid.Parse("00000002-0000-4000-8000-000000000001"), "workspace", "tie two", At(2));
-        Claim(
-            Guid.Parse("00000002-0000-4000-8000-000000000002"),
-            "workspace",
-            "tie two",
-            At(2, -120, 72000000000)
-        );
-        Claim(Guid.Parse("00000002-0000-4000-ff00-000000000001"), "workspace", "tie two", At(2));
-        Claim(
-            Guid.Parse("00000002-0000-4000-8000-ff0000000001"),
-            "workspace",
-            "tie two",
-            At(2, 0, 1)
-        );
-        Claim(Guid.Parse("00000002-0000-c000-8000-000000000001"), "workspace", "tie two", At(2));
-        Recall("workspace", "tie two");
-        Recall("workspace", "two", 2);
-        Retex(
-            Guid.Parse("00000003-0000-4000-8000-000000000001"),
-            "workspace",
-            "tie",
-            "two",
-            "x",
-            At(2, 0, 1)
-        );
-        Recall("workspace", "tie two");
-        Close("workspace", "tie two");
-    }
-);
+Scenario("ties", () =>
+{
+    Claim(Guid.Parse("80000000-0000-4000-8000-000000000001"), "workspace", "tie one", At(1));
+    Claim(Guid.Parse("7fffffff-0000-4000-8000-000000000001"), "workspace", "tie one", At(1));
+    Claim(Guid.Parse("00000001-0000-4000-8000-000000000001"), "workspace", "tie one", At(1, 60));
+    Claim(Guid.Parse("00000000-ffff-4000-8000-000000000001"), "workspace", "tie one", At(1));
+    Recall("workspace", "tie one");
+    Claim(Guid.Parse("00000002-0000-4000-8000-000000000001"), "workspace", "tie two", At(2));
+    Claim(
+        Guid.Parse("00000002-0000-4000-8000-000000000002"),
+        "workspace",
+        "tie two",
+        At(2, -120, 72000000000)
+    );
+    Claim(Guid.Parse("00000002-0000-4000-ff00-000000000001"), "workspace", "tie two", At(2));
+    Claim(Guid.Parse("00000002-0000-4000-8000-ff0000000001"), "workspace", "tie two", At(2, 0, 1));
+    Claim(Guid.Parse("00000002-0000-c000-8000-000000000001"), "workspace", "tie two", At(2));
+    Recall("workspace", "tie two");
+    Recall("workspace", "two", 2);
+    Retex(
+        Guid.Parse("00000003-0000-4000-8000-000000000001"),
+        "workspace",
+        "tie",
+        "two",
+        "x",
+        At(2, 0, 1)
+    );
+    Recall("workspace", "tie two");
+    Close("workspace", "tie two");
+});
 
 // Early stop of the lazy weighting: lifted claims far down the order of relevance.
-Scenario(
-    "early_stop",
-    () =>
+Scenario("early_stop", () =>
+{
+    for (int n = 0; n < 30; n++)
     {
-        for (int n = 0; n < 30; n++)
+        string text =
+            "zeta " + string.Join(" ", Enumerable.Repeat("pad", n)) + (n % 4 == 0 ? " zeta" : "");
+        Claim(Id(n + 1), "workspace", text, At(1 + n % 20, 0, n));
+        if (n % 3 == 0)
         {
-            string text =
-                "zeta "
-                + string.Join(" ", Enumerable.Repeat("pad", n))
-                + (n % 4 == 0 ? " zeta" : "");
-            Claim(Id(n + 1), "workspace", text, At(1 + n % 20, 0, n));
-            if (n % 3 == 0)
-            {
-                Evidence(
-                    Id(100 + n),
-                    Id(n + 1),
-                    "workspace",
-                    EvidenceKind.SourceCode,
-                    "l",
-                    User(At(25))
-                );
-            }
-            if (n % 5 == 0)
-            {
-                Evidence(
-                    Id(200 + n),
-                    Id(n + 1),
-                    "workspace",
-                    EvidenceKind.HumanObservation,
-                    "k",
-                    User(At(25))
-                );
-            }
+            Evidence(
+                Id(100 + n),
+                Id(n + 1),
+                "workspace",
+                EvidenceKind.SourceCode,
+                "l",
+                User(At(25))
+            );
         }
-        for (int limit = 1; limit <= RecallService.MaxResults; limit++)
+        if (n % 5 == 0)
         {
-            Recall("workspace", "zeta", limit);
-            Recall("workspace", "zeta pad", limit);
+            Evidence(
+                Id(200 + n),
+                Id(n + 1),
+                "workspace",
+                EvidenceKind.HumanObservation,
+                "k",
+                User(At(25))
+            );
         }
-        Close("workspace", "zeta pad");
     }
-);
+    for (int limit = 1; limit <= RecallService.MaxResults; limit++)
+    {
+        Recall("workspace", "zeta", limit);
+        Recall("workspace", "zeta pad", limit);
+    }
+    Close("workspace", "zeta pad");
+});
 
 // Excerpts: 300 UTF-16 units around the first matched term, line breaks flattened, case and
 // accents ignored, surrogate pairs never cut. Each claim holds a token of its own.
@@ -651,54 +599,51 @@ string[] excerpts =
     Pad(350) + " ὈΔΥΣΣΕΎΣ οδυσσευς exc28 " + Pad(350),
     Pad(350) + " Ёлка елка exc29 " + Pad(350),
 ];
-Scenario(
-    "excerpts",
-    () =>
+Scenario("excerpts", () =>
+{
+    for (int n = 0; n < excerpts.Length; n++)
     {
-        for (int n = 0; n < excerpts.Length; n++)
-        {
-            Claim(Id(n + 1), "workspace", excerpts[n], At(1, 0, n));
-        }
-        string[] questions =
-        [
-            "exc0",
-            "exc1",
-            "exc2",
-            "exc3",
-            "exc4",
-            "exc5",
-            "exc6",
-            "exc7",
-            "prechauffage exc8",
-            "exc9 prechauffage",
-            "exc10",
-            "exc11",
-            "exc12",
-            "exc13",
-            "exd14 exa14",
-            "exa14 exd14",
-            "exc15",
-            "cafe exc16",
-            "ca exc17",
-            "istanbul exc18",
-            "fin exc19",
-            "strasse exc20",
-            "exc21",
-            "exc22",
-            "kelvin exc23",
-            "aether exc24",
-            "i exc25",
-            "džungla exc26",
-            "zerowidth exc27",
-            "οδυσσευς exc28",
-            "елка exc29",
-        ];
-        foreach (string question in questions)
-        {
-            Recall("workspace", question, 1);
-        }
+        Claim(Id(n + 1), "workspace", excerpts[n], At(1, 0, n));
     }
-);
+    string[] questions =
+    [
+        "exc0",
+        "exc1",
+        "exc2",
+        "exc3",
+        "exc4",
+        "exc5",
+        "exc6",
+        "exc7",
+        "prechauffage exc8",
+        "exc9 prechauffage",
+        "exc10",
+        "exc11",
+        "exc12",
+        "exc13",
+        "exd14 exa14",
+        "exa14 exd14",
+        "exc15",
+        "cafe exc16",
+        "ca exc17",
+        "istanbul exc18",
+        "fin exc19",
+        "strasse exc20",
+        "exc21",
+        "exc22",
+        "kelvin exc23",
+        "aether exc24",
+        "i exc25",
+        "džungla exc26",
+        "zerowidth exc27",
+        "οδυσσευς exc28",
+        "елка exc29",
+    ];
+    foreach (string question in questions)
+    {
+        Recall("workspace", question, 1);
+    }
+});
 
 // Excerpts over the collation table (equal forms found before the plain term), then cases that
 // depend on the neighbours of a character: contractions, two-part and preposed vowels, grapheme
@@ -724,39 +669,33 @@ Scenario(
     ("\u0601ab ab ctx6", "ab ctx6"),
     ("\u1100\u1161\u11A8 가 ctx7", "가 ctx7"),
 ];
-Scenario(
-    "collation",
-    () =>
+Scenario("collation", () =>
+{
+    for (int n = 0; n < collation.Length; n++)
     {
-        for (int n = 0; n < collation.Length; n++)
-        {
-            Claim(
-                Id(n + 1),
-                "workspace",
-                Pad(350) + " " + collation[n].Text + " " + Pad(350),
-                At(1, 0, n)
-            );
-        }
-        foreach ((string _, string question) in collation)
-        {
-            Recall("workspace", question, 1);
-        }
+        Claim(
+            Id(n + 1),
+            "workspace",
+            Pad(350) + " " + collation[n].Text + " " + Pad(350),
+            At(1, 0, n)
+        );
     }
-);
+    foreach ((string _, string question) in collation)
+    {
+        Recall("workspace", question, 1);
+    }
+});
 
 // Questions of many terms: 32 distinct terms at most, in their order of appearance.
-Scenario(
-    "many_terms",
-    () =>
-    {
-        Claim(Id(1), "workspace", "t0 t5 t31", At(1));
-        Claim(Id(2), "workspace", "t32 t39", At(2));
-        Claim(Id(3), "workspace", "t5 t5 t5", At(3));
-        Recall("workspace", string.Join(" ", Enumerable.Range(0, 40).Select(i => "t" + i)));
-        Recall("workspace", string.Join(" ", Enumerable.Range(0, 40).Select(i => "t" + (39 - i))));
-        Recall("workspace", "T5 t5 T0 t0");
-    }
-);
+Scenario("many_terms", () =>
+{
+    Claim(Id(1), "workspace", "t0 t5 t31", At(1));
+    Claim(Id(2), "workspace", "t32 t39", At(2));
+    Claim(Id(3), "workspace", "t5 t5 t5", At(3));
+    Recall("workspace", string.Join(" ", Enumerable.Range(0, 40).Select(i => "t" + i)));
+    Recall("workspace", string.Join(" ", Enumerable.Range(0, 40).Select(i => "t" + (39 - i))));
+    Recall("workspace", "T5 t5 T0 t0");
+});
 
 store = null!;
 JsonObject result = new()

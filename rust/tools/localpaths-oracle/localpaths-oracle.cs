@@ -141,17 +141,13 @@ string[] mappings =
 foreach (string mapping in mappings)
 {
     rows.Add(
-        Call(
-            "NormalizeMapping",
-            ["<root>", Show(mapping)],
-            () => LocalPaths.NormalizeMapping(root, mapping)
+        Call("NormalizeMapping", ["<root>", Show(mapping)], () =>
+            LocalPaths.NormalizeMapping(root, mapping)
         )
     );
     rows.Add(
-        Call(
-            "ResolveMapping",
-            ["<root>", Show(mapping)],
-            () => LocalPaths.ResolveMapping(root, mapping)
+        Call("ResolveMapping", ["<root>", Show(mapping)], () =>
+            LocalPaths.ResolveMapping(root, mapping)
         )
     );
 }
@@ -178,10 +174,8 @@ if (windows)
 foreach (string absolute in absolutes)
 {
     rows.Add(
-        Call(
-            "RelativizeMapping",
-            ["<root>", Show(absolute)],
-            () => LocalPaths.RelativizeMapping(root, absolute)
+        Call("RelativizeMapping", ["<root>", Show(absolute)], () =>
+            LocalPaths.RelativizeMapping(root, absolute)
         )
     );
 }

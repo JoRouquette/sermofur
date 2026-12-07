@@ -40,158 +40,84 @@ void Junction(string link, string target)
 List<(string Name, LinkPolicy Policy, string File, Action<string> Prepare)> scenarios =
 [
     ("new_file", LinkPolicy.Refuse, "a.txt", _ => { }),
-    (
-        "replace_existing",
-        LinkPolicy.Refuse,
-        "a.txt",
-        root => File.WriteAllText(Path.Combine(root, "a.txt"), "old")
+    ("replace_existing", LinkPolicy.Refuse, "a.txt", root =>
+        File.WriteAllText(Path.Combine(root, "a.txt"), "old")
     ),
     ("missing_parent_folders", LinkPolicy.Refuse, "sub/dir/a.txt", _ => { }),
-    (
-        "refuse_symlink_to_file",
-        LinkPolicy.Refuse,
-        "link",
-        root =>
-        {
-            File.WriteAllText(Path.Combine(root, "target"), "old");
-            File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "target"));
-        }
+    ("refuse_symlink_to_file", LinkPolicy.Refuse, "link", root =>
+    {
+        File.WriteAllText(Path.Combine(root, "target"), "old");
+        File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "target"));
+    }),
+    ("refuse_dangling_symlink", LinkPolicy.Refuse, "link", root =>
+        File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "nowhere"))
     ),
-    (
-        "refuse_dangling_symlink",
-        LinkPolicy.Refuse,
-        "link",
-        root => File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "nowhere"))
+    ("refuse_folder", LinkPolicy.Refuse, "folder", root =>
+        Directory.CreateDirectory(Path.Combine(root, "folder"))
     ),
-    (
-        "refuse_folder",
-        LinkPolicy.Refuse,
-        "folder",
-        root => Directory.CreateDirectory(Path.Combine(root, "folder"))
-    ),
-    (
-        "refuse_junction",
-        LinkPolicy.Refuse,
-        "junction",
-        root =>
-        {
-            Directory.CreateDirectory(Path.Combine(root, "dir"));
-            Junction(Path.Combine(root, "junction"), Path.Combine(root, "dir"));
-        }
-    ),
-    (
-        "follow_no_link",
-        LinkPolicy.FollowToTarget,
-        "a.txt",
-        root => File.WriteAllText(Path.Combine(root, "a.txt"), "old")
+    ("refuse_junction", LinkPolicy.Refuse, "junction", root =>
+    {
+        Directory.CreateDirectory(Path.Combine(root, "dir"));
+        Junction(Path.Combine(root, "junction"), Path.Combine(root, "dir"));
+    }),
+    ("follow_no_link", LinkPolicy.FollowToTarget, "a.txt", root =>
+        File.WriteAllText(Path.Combine(root, "a.txt"), "old")
     ),
     ("follow_new_file", LinkPolicy.FollowToTarget, "a.txt", _ => { }),
-    (
-        "follow_one_link",
-        LinkPolicy.FollowToTarget,
-        "link",
-        root =>
-        {
-            File.WriteAllText(Path.Combine(root, "target"), "old");
-            File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "target"));
-        }
-    ),
-    (
-        "follow_relative_link",
-        LinkPolicy.FollowToTarget,
-        "link",
-        root =>
-        {
-            Directory.CreateDirectory(Path.Combine(root, "sub"));
-            File.WriteAllText(Path.Combine(root, "sub", "target"), "old");
-            File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine("sub", "target"));
-        }
-    ),
-    (
-        "follow_relative_dot_dot",
-        LinkPolicy.FollowToTarget,
-        "sub/link",
-        root =>
-        {
-            Directory.CreateDirectory(Path.Combine(root, "sub"));
-            File.WriteAllText(Path.Combine(root, "target"), "old");
-            File.CreateSymbolicLink(
-                Path.Combine(root, "sub", "link"),
-                Path.Combine("..", "target")
-            );
-        }
-    ),
+    ("follow_one_link", LinkPolicy.FollowToTarget, "link", root =>
+    {
+        File.WriteAllText(Path.Combine(root, "target"), "old");
+        File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "target"));
+    }),
+    ("follow_relative_link", LinkPolicy.FollowToTarget, "link", root =>
+    {
+        Directory.CreateDirectory(Path.Combine(root, "sub"));
+        File.WriteAllText(Path.Combine(root, "sub", "target"), "old");
+        File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine("sub", "target"));
+    }),
+    ("follow_relative_dot_dot", LinkPolicy.FollowToTarget, "sub/link", root =>
+    {
+        Directory.CreateDirectory(Path.Combine(root, "sub"));
+        File.WriteAllText(Path.Combine(root, "target"), "old");
+        File.CreateSymbolicLink(Path.Combine(root, "sub", "link"), Path.Combine("..", "target"));
+    }),
     ("follow_chain_10", LinkPolicy.FollowToTarget, "l0", root => Chain(root, 10)),
     ("follow_chain_11", LinkPolicy.FollowToTarget, "l0", root => Chain(root, 11)),
-    (
-        "follow_circle",
-        LinkPolicy.FollowToTarget,
-        "a",
-        root =>
-        {
-            File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "b"));
-            File.CreateSymbolicLink(Path.Combine(root, "b"), Path.Combine(root, "a"));
-        }
+    ("follow_circle", LinkPolicy.FollowToTarget, "a", root =>
+    {
+        File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "b"));
+        File.CreateSymbolicLink(Path.Combine(root, "b"), Path.Combine(root, "a"));
+    }),
+    ("follow_self", LinkPolicy.FollowToTarget, "a", root =>
+        File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "a"))
     ),
-    (
-        "follow_self",
-        LinkPolicy.FollowToTarget,
-        "a",
-        root => File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "a"))
+    ("follow_dangling", LinkPolicy.FollowToTarget, "link", root =>
+        File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "nowhere"))
     ),
-    (
-        "follow_dangling",
-        LinkPolicy.FollowToTarget,
-        "link",
-        root => File.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "nowhere"))
+    ("follow_to_folder", LinkPolicy.FollowToTarget, "link", root =>
+    {
+        Directory.CreateDirectory(Path.Combine(root, "dir"));
+        Directory.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "dir"));
+    }),
+    ("follow_folder_itself", LinkPolicy.FollowToTarget, "dir", root =>
+        Directory.CreateDirectory(Path.Combine(root, "dir"))
     ),
-    (
-        "follow_to_folder",
-        LinkPolicy.FollowToTarget,
-        "link",
-        root =>
-        {
-            Directory.CreateDirectory(Path.Combine(root, "dir"));
-            Directory.CreateSymbolicLink(Path.Combine(root, "link"), Path.Combine(root, "dir"));
-        }
-    ),
-    (
-        "follow_folder_itself",
-        LinkPolicy.FollowToTarget,
-        "dir",
-        root => Directory.CreateDirectory(Path.Combine(root, "dir"))
-    ),
-    (
-        "follow_junction",
-        LinkPolicy.FollowToTarget,
-        "junction",
-        root =>
-        {
-            Directory.CreateDirectory(Path.Combine(root, "dir"));
-            Junction(Path.Combine(root, "junction"), Path.Combine(root, "dir"));
-        }
-    ),
-    (
-        "follow_link_to_link_to_file",
-        LinkPolicy.FollowToTarget,
-        "l1",
-        root =>
-        {
-            File.WriteAllText(Path.Combine(root, "target"), "old");
-            File.CreateSymbolicLink(Path.Combine(root, "l2"), Path.Combine(root, "target"));
-            File.CreateSymbolicLink(Path.Combine(root, "l1"), Path.Combine(root, "l2"));
-        }
-    ),
-    (
-        "follow_case_variant_circle",
-        LinkPolicy.FollowToTarget,
-        "a",
-        root =>
-        {
-            File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "b"));
-            File.CreateSymbolicLink(Path.Combine(root, "b"), Path.Combine(root, "A"));
-        }
-    ),
+    ("follow_junction", LinkPolicy.FollowToTarget, "junction", root =>
+    {
+        Directory.CreateDirectory(Path.Combine(root, "dir"));
+        Junction(Path.Combine(root, "junction"), Path.Combine(root, "dir"));
+    }),
+    ("follow_link_to_link_to_file", LinkPolicy.FollowToTarget, "l1", root =>
+    {
+        File.WriteAllText(Path.Combine(root, "target"), "old");
+        File.CreateSymbolicLink(Path.Combine(root, "l2"), Path.Combine(root, "target"));
+        File.CreateSymbolicLink(Path.Combine(root, "l1"), Path.Combine(root, "l2"));
+    }),
+    ("follow_case_variant_circle", LinkPolicy.FollowToTarget, "a", root =>
+    {
+        File.CreateSymbolicLink(Path.Combine(root, "a"), Path.Combine(root, "b"));
+        File.CreateSymbolicLink(Path.Combine(root, "b"), Path.Combine(root, "A"));
+    }),
 ];
 
 static void Chain(string root, int links)

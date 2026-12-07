@@ -431,126 +431,105 @@ const string OtherId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
 // MigrationKeepsEveryObjectHistoryKeyAndProjection, BackupIsAConsistentCopyOfTheFormatOneDatabase
 // and MigratedInstanceAcceptsNewObjectsAndMigrateIsIdempotent (the second migration).
-Scenario(
-    "migrate",
-    () =>
-    {
-        Dump();
-        Migrate();
-        Dump();
-        Migrate();
-        Dump();
-    }
-);
+Scenario("migrate", () =>
+{
+    Dump();
+    Migrate();
+    Dump();
+    Migrate();
+    Dump();
+});
 
 // InterruptionBeforeCommitLeavesFormatOneThenMigrationResumes and
 // InterruptionBeforeTheConfigurationIsAnUnfinishedMigrationThatMigrateCompletes.
 foreach (string step in new[] { "backup", "transaction", "database" })
 {
-    Scenario(
-        "interrupted_at_" + step,
-        () =>
-        {
-            Migrate(step);
-            Dump();
-            Migrate();
-            Dump();
-            Migrate();
-        }
-    );
+    Scenario("interrupted_at_" + step, () =>
+    {
+        Migrate(step);
+        Dump();
+        Migrate();
+        Dump();
+        Migrate();
+    });
 }
 
 // MigrationThatLosesTheRaceKeepsNoBackupOfItsOwn, with E1: the loser answers migrated true.
-Scenario(
-    "race",
-    () =>
-    {
-        Race();
-        Dump();
-    }
-);
+Scenario("race", () =>
+{
+    Race();
+    Dump();
+});
 
 // A configuration already in format 2 over a database in format 1: migrated, not rewritten.
-Scenario(
-    "configuration_2_database_1",
-    () =>
-    {
-        Write(".sermofur/instance.json", Config(2, FixtureId));
-        Migrate();
-        Dump();
-    }
-);
+Scenario("configuration_2_database_1", () =>
+{
+    Write(".sermofur/instance.json", Config(2, FixtureId));
+    Migrate();
+    Dump();
+});
 
 // Every refusal leaves the instance as it was.
-Scenario(
-    "refusals",
-    () =>
-    {
-        Write(".sermofur/instance.json", Config(3, FixtureId));
-        Migrate();
-        Write(".sermofur/instance.json", Config(1, OtherId));
-        Migrate();
-        Write(".sermofur/instance.json", Config(1, FixtureId));
-        Sql($"UPDATE metadata SET value='{OtherId}' WHERE key='instance_id'");
-        Migrate();
-        Sql("UPDATE metadata SET value='not a guid' WHERE key='instance_id'");
-        Migrate();
-        Sql($"UPDATE metadata SET value='{FixtureId}' WHERE key='instance_id'");
-        Sql("PRAGMA user_version=3");
-        Migrate();
-        Sql("PRAGMA user_version=0");
-        Migrate();
-        // Above Int32.MaxValue: the header keeps 32 bits, read back as -1294967296.
-        Sql("PRAGMA user_version=3000000000");
-        Migrate();
-        Sql("PRAGMA user_version=1");
-        Sql("INSERT INTO history(object_id,scope_id,payload) VALUES('nope','workspace','{}')");
-        Migrate();
-        Sql("DELETE FROM history WHERE object_id='nope'");
-        Write(".sermofur/backups", "a file in place of the folder");
-        Migrate();
-        Remove(".sermofur/backups");
-        Dump();
-        Sql("ALTER TABLE metadata RENAME TO metadata_old");
-        Migrate();
-        Sql("ALTER TABLE metadata_old RENAME TO metadata");
-        Remove(".sermofur/memory.db");
-        Migrate();
-    }
-);
+Scenario("refusals", () =>
+{
+    Write(".sermofur/instance.json", Config(3, FixtureId));
+    Migrate();
+    Write(".sermofur/instance.json", Config(1, OtherId));
+    Migrate();
+    Write(".sermofur/instance.json", Config(1, FixtureId));
+    Sql($"UPDATE metadata SET value='{OtherId}' WHERE key='instance_id'");
+    Migrate();
+    Sql("UPDATE metadata SET value='not a guid' WHERE key='instance_id'");
+    Migrate();
+    Sql($"UPDATE metadata SET value='{FixtureId}' WHERE key='instance_id'");
+    Sql("PRAGMA user_version=3");
+    Migrate();
+    Sql("PRAGMA user_version=0");
+    Migrate();
+    // Above Int32.MaxValue: the header keeps 32 bits, read back as -1294967296.
+    Sql("PRAGMA user_version=3000000000");
+    Migrate();
+    Sql("PRAGMA user_version=1");
+    Sql("INSERT INTO history(object_id,scope_id,payload) VALUES('nope','workspace','{}')");
+    Migrate();
+    Sql("DELETE FROM history WHERE object_id='nope'");
+    Write(".sermofur/backups", "a file in place of the folder");
+    Migrate();
+    Remove(".sermofur/backups");
+    Dump();
+    Sql("ALTER TABLE metadata RENAME TO metadata_old");
+    Migrate();
+    Sql("ALTER TABLE metadata_old RENAME TO metadata");
+    Remove(".sermofur/memory.db");
+    Migrate();
+});
 
 // A lock held by another connection: EXCLUSIVE (no reader), then RESERVED with a pending
 // write (readers allowed, no other writer).
-Scenario(
-    "locked",
-    () =>
-    {
-        Lock("BEGIN EXCLUSIVE");
-        TimedBackup();
-        TimedMigrate();
-        Unlock();
-        Lock("BEGIN IMMEDIATE; UPDATE metadata SET value=value WHERE key='instance_id'");
-        TimedMigrate();
-        Unlock();
-        Dump();
-    }
-);
+Scenario("locked", () =>
+{
+    Lock("BEGIN EXCLUSIVE");
+    TimedBackup();
+    TimedMigrate();
+    Unlock();
+    Lock("BEGIN IMMEDIATE; UPDATE metadata SET value=value WHERE key='instance_id'");
+    TimedMigrate();
+    Unlock();
+    Dump();
+});
 
 // PRAGMA integrity_check reports an index that does not match its table.
-Scenario(
-    "inconsistent",
-    () =>
-    {
-        Sql(
-            "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2); CREATE INDEX t_a ON t(a); "
-                + "PRAGMA writable_schema=ON; "
-                + "UPDATE sqlite_master SET sql='CREATE INDEX t_a ON t(b)' WHERE name='t_a'; "
-                + "PRAGMA writable_schema=OFF"
-        );
-        Migrate();
-        Dump();
-    }
-);
+Scenario("inconsistent", () =>
+{
+    Sql(
+        "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2); CREATE INDEX t_a ON t(a); "
+            + "PRAGMA writable_schema=ON; "
+            + "UPDATE sqlite_master SET sql='CREATE INDEX t_a ON t(b)' WHERE name='t_a'; "
+            + "PRAGMA writable_schema=OFF"
+    );
+    Migrate();
+    Dump();
+});
 
 JsonObject result = new()
 {

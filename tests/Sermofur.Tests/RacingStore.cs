@@ -33,14 +33,11 @@ internal sealed class RacingStore(
         {
             Race();
         }
-        inner.AddScope(
-            scope,
-            scopes =>
-            {
-                PreconditionSawRival = scopes.Any(existing => existing.Id == "rival");
-                precondition(scopes);
-            }
-        );
+        inner.AddScope(scope, scopes =>
+        {
+            PreconditionSawRival = scopes.Any(existing => existing.Id == "rival");
+            precondition(scopes);
+        });
     }
 
     public IReadOnlyList<Scope> ReadScopes() => inner.ReadScopes();

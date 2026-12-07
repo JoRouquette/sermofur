@@ -667,15 +667,10 @@ JsonObject Session(
             }
             send = Patterns
                 .Repeat()
-                .Replace(
-                    send,
-                    match =>
-                        string.Concat(
-                            Enumerable.Repeat(
-                                match.Groups[2].Value,
-                                int.Parse(match.Groups[1].Value)
-                            )
-                        )
+                .Replace(send, match =>
+                    string.Concat(
+                        Enumerable.Repeat(match.Groups[2].Value, int.Parse(match.Groups[1].Value))
+                    )
                 );
             Write(input, send);
             Write(input, """{"jsonrpc":"2.0","id":"sync","method":"ping"}""");
@@ -868,19 +863,16 @@ sealed partial class Normalizer(string root, string @base)
                 .Replace(path, placeholder);
         }
         text = Guid()
-            .Replace(
-                text,
-                match =>
+            .Replace(text, match =>
+            {
+                string key = match.Value.ToLowerInvariant();
+                if (!guids.TryGetValue(key, out string? name))
                 {
-                    string key = match.Value.ToLowerInvariant();
-                    if (!guids.TryGetValue(key, out string? name))
-                    {
-                        name = $"<g{guids.Count + 1}>";
-                        guids[key] = name;
-                    }
-                    return name;
+                    name = $"<g{guids.Count + 1}>";
+                    guids[key] = name;
                 }
-            );
+                return name;
+            });
         text = Instant().Replace(text, "<date>");
         return text.Replace(@"\\r\\n", @"\\n").Replace(@"\r\n", @"\n");
     }

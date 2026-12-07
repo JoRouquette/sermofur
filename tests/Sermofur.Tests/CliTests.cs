@@ -446,17 +446,15 @@ public class CliTests
         {
             // The general usage has a line for every command form, with every option.
             string[] words = topic.Command.Split(' ');
-            string line = Assert.Single(
-                usage.Split('\n').Select(text => text.TrimEnd()),
-                text =>
-                    text.StartsWith("smf " + topic.Command, StringComparison.Ordinal)
-                    || (
-                        words.Length > 1
-                            ? text.StartsWith("smf " + topic.Group, StringComparison.Ordinal)
-                                && text.Contains("| " + words[^1], StringComparison.Ordinal)
-                            : text.StartsWith("smf init", StringComparison.Ordinal)
-                                && text.Contains("| " + topic.Command, StringComparison.Ordinal)
-                    )
+            string line = Assert.Single(usage.Split('\n').Select(text => text.TrimEnd()), text =>
+                text.StartsWith("smf " + topic.Command, StringComparison.Ordinal)
+                || (
+                    words.Length > 1
+                        ? text.StartsWith("smf " + topic.Group, StringComparison.Ordinal)
+                            && text.Contains("| " + words[^1], StringComparison.Ordinal)
+                        : text.StartsWith("smf init", StringComparison.Ordinal)
+                            && text.Contains("| " + topic.Command, StringComparison.Ordinal)
+                )
             );
             Assert.All(topic.Options, option => Assert.Contains(option.Name.Split(' ')[0], line));
             CliResult help = TestInstance.Run(
@@ -535,9 +533,8 @@ public class CliTests
         CliResult help = TestInstance.Run(group, "-h");
         Assert.Equal(0, help.ExitCode);
         Assert.Contains($"Usage: smf [--path DIRECTORY] [--json] {group} SUBCOMMAND", help.Output);
-        Assert.All(
-            CommandHelp.Topics.Where(topic => topic.Group == group),
-            topic => Assert.Contains(topic.Synopsis, help.Output)
+        Assert.All(CommandHelp.Topics.Where(topic => topic.Group == group), topic =>
+            Assert.Contains(topic.Synopsis, help.Output)
         );
     }
 

@@ -191,8 +191,7 @@ public sealed class SourceService
 
     private MemoryRecord Get(Guid id)
     {
-        MemoryRecord record =
-            store.FindRecord(id, context.VisibleScopes)
+        MemoryRecord record = store.FindRecord(id, context.VisibleScopes)
             ?? throw new SermofurException("not_found", "Object missing or inaccessible.");
         return record.Kind == RecordKind.Source
             ? record

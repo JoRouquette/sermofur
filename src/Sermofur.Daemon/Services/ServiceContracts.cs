@@ -47,8 +47,7 @@ public sealed record ServiceDefinition(
         Action<string>? narrowed = null
     )
     {
-        string process =
-            System.Environment.ProcessPath
+        string process = System.Environment.ProcessPath
             ?? throw new SermofurException(
                 "service_install_failed",
                 "The path of smf is unknown.",
