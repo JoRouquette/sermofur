@@ -7,7 +7,7 @@
 # Without a tag (parameter or SMF_VERSION), the latest Release is installed. The archive is
 # checked against the SHA256SUMS of the same Release, then, when `gh` is installed, against its
 # provenance attestation (signed by ci.yml on main, read from the Release, checked against the
-# signature roots of rust/dist/trusted-root.jsonl on main, so gh calls no service); any failure
+# signature roots of rust/dist/trusted-root.jsonl on main, so gh does not contact Sigstore or GitHub); any failure
 # stops the install before anything is written. Without a usable `gh`, only the
 # checksum is checked, and a warning says so. The version the binary reports must also equal the
 # tag. The two SMF_*_ATTESTATION switches together are refused. No administrator rights: the
@@ -17,7 +17,7 @@
 #   SMF_RELEASES_URL         releases base (default: https://github.com/JoRouquette/sermofur/releases)
 #   SMF_TRUSTED_ROOT_URL     signature roots for gh (default: https://raw.githubusercontent.com/JoRouquette/sermofur/main/rust/dist/trusted-root.jsonl)
 #   SMF_NO_MODIFY_PATH       set to 1 to leave the user PATH unchanged
-#   SMF_REQUIRE_ATTESTATION  set to 1 to refuse the install when gh is missing
+#   SMF_REQUIRE_ATTESTATION  set to 1 to refuse the install when gh is missing or too old
 #   SMF_SKIP_ATTESTATION     set to 1 to install on the checksum alone (offline gh, no login), with a warning
 #   SMF_GH                   gh executable (default: gh)
 param([string]$Tag = $env:SMF_VERSION)

@@ -13,9 +13,10 @@ cannot be downloaded or empty (refused), and (Linux, macOS) an attested older re
 requested one, refused on the version the binary reports.
 The signature roots come from rust/dist/trusted-root.jsonl, served here as SMF_TRUSTED_ROOT_URL.
 `gh` is a stand-in (`python test-install.py --gh ...`): it accepts an
-archive only if its sha256 is listed in the bundle and it was given a non-empty root file through
---custom-trusted-root, which exercises the installers' control flow;
-the real `gh attestation verify` is proven by the first real release. Standard library only; used
+archive only if its sha256 is listed in the bundle and it was given a root file that looks valid (it starts with a mediaType key) through
+--custom-trusted-root, which exercises the installers' control flow; the real `gh attestation
+verify` with the pinned root was run by hand on the v1.0.1 archive (docs/release.md, ADR 0011),
+not by this test. Standard library only; used
 by the `install-rust` job of ci.yml.
 """
 
