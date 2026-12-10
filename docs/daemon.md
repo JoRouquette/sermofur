@@ -145,15 +145,20 @@ Those three names are the only ones carried, and the same filter is applied twic
 records the file, and again when the Windows supervisor reads it, because `service.json` is a file
 the user may have edited. A variable it holds under another name is left out, a path variable that
 is not absolute is left out, and `PATH` keeps only its absolute entries (a relative one would be
-read from the working folder of the daemon, not from the folder of the shell that installed it). On
-Linux and macOS the unit or the agent is written from the filtered definition at install time and
-is not read again afterwards: editing `service.json` there changes nothing.
+read from the working folder of the daemon, not from the folder of the shell that installed it; an
+empty entry stands for that working folder and is left out the same way). On Windows an entry
+written between quotes, `"C:\tools"`, is judged without them and carried as written. On Linux and
+macOS the unit or the agent is written from the filtered definition at install time and is not read
+again afterwards: editing `service.json` there does not change what the daemon receives. As on
+Windows, it still changes what `smf daemon status` reports and whether `install` replaces the
+service.
 
-What is left out is always named, never valued. `smf daemon install` writes one line on the error
-stream per variable it does not carry at all, and one line for a `PATH` it carries without the
-entries that are not absolute paths. The supervisor records one `supervised_variable_dropped`
-line per variable left out whole, and one `supervised_path_entries_dropped` line for a `PATH` kept
-with fewer entries than it held.
+What is left out is always named, never valued. When it installs or replaces the service,
+`smf daemon install` writes one line on the error stream per variable it does not carry at all, and
+one line for a `PATH` it carries without the entries that are not absolute paths; a run that
+installs nothing writes none. The supervisor records one `supervised_variable_dropped` line per
+variable left out whole, and one `supervised_path_entries_dropped` line for a `PATH` kept with
+fewer entries than it held. A name read from `service.json` is cut at 64 characters there.
 
 ## Errors
 

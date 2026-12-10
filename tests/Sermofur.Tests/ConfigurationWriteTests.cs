@@ -193,7 +193,7 @@ public class ConfigurationWriteTests
     [Fact]
     public void ASupervisedDaemonGetsTheCarriedVariablesOnly()
     {
-        List<string> dropped = [];
+        CarriedReport left = new CarriedReport();
         ServiceDefinition installed = Definition(
             new()
             {
@@ -206,12 +206,10 @@ public class ConfigurationWriteTests
                 ["LD_PRELOAD"] = Absolute("evil.so"),
             }
         );
-        List<string> narrowed = [];
         System.Diagnostics.ProcessStartInfo start = Supervisor.ChildStart(
             Definition([]),
             installed,
-            dropped.Add,
-            narrowed.Add
+            left
         );
         Assert.Equal(Absolute("dotnet"), start.Environment["DOTNET_ROOT"]);
         Assert.Equal(
@@ -222,27 +220,111 @@ public class ConfigurationWriteTests
         // recorded value of a variable nobody carries never reaches it.
         Assert.NotEqual(Absolute("shell"), Value(start, "COMSPEC"));
         Assert.NotEqual(Absolute("evil.so"), Value(start, "LD_PRELOAD"));
-        Assert.Equal(["COMSPEC", "LD_PRELOAD"], dropped.Order());
+        Assert.Equal(["COMSPEC", "LD_PRELOAD"], left.Dropped.Order());
         // A PATH that keeps some of its entries is reported too: a daemon that no longer finds
         // a tool is diagnosed from the journal, not by reading service.json.
-        Assert.Equal(["PATH"], narrowed);
+        Assert.Equal(["PATH"], left.Narrowed);
     }
 
     [Fact]
     public void ACarriedVariableWithoutAnAbsolutePathIsDropped()
     {
-        List<string> dropped = [];
+        CarriedReport left = new CarriedReport();
         ServiceDefinition installed = Definition(
             new() { ["DOTNET_ROOT"] = "dotnet", ["PATH"] = "tools" }
         );
         System.Diagnostics.ProcessStartInfo start = Supervisor.ChildStart(
             Definition([]),
             installed,
-            dropped.Add
+            left
         );
         Assert.NotEqual("dotnet", Value(start, "DOTNET_ROOT"));
         Assert.NotEqual("tools", Value(start, "PATH"));
-        Assert.Equal(["DOTNET_ROOT", "PATH"], dropped.Order());
+        Assert.Equal(["DOTNET_ROOT", "PATH"], left.Dropped.Order());
+        Assert.Empty(left.Narrowed);
+    }
+
+    /// <summary>
+    /// An empty entry of PATH stands for the working folder: it is left out like a relative one,
+    /// and reported like one.
+    /// </summary>
+    [Fact]
+    public void AnEmptyEntryOfPathIsLeftOutAndReported()
+    {
+        CarriedReport left = new CarriedReport();
+        ServiceDefinition installed = Definition(
+            new() { ["PATH"] = Absolute("tools") + Path.PathSeparator + Path.PathSeparator }
+        );
+        System.Diagnostics.ProcessStartInfo start = Supervisor.ChildStart(
+            Definition([]),
+            installed,
+            left
+        );
+        Assert.Equal(Absolute("tools"), start.Environment["PATH"]);
+        Assert.Equal(["PATH"], left.Narrowed);
+        Assert.Empty(left.Dropped);
+    }
+
+    /// <summary>
+    /// Windows accepts an entry of PATH written between quotes; elsewhere a quote is a character
+    /// of the name, so the same entry is a relative one. A variable that holds a single path keeps
+    /// no such leniency: the daemon would read the quotes as part of the path.
+    /// </summary>
+    [Fact]
+    public void AQuotedEntryOfPathIsCarriedOnWindowsOnly()
+    {
+        CarriedReport left = new CarriedReport();
+        string quoted = $"\"{Absolute("tools")}\"";
+        ServiceDefinition installed = Definition(
+            new()
+            {
+                ["DOTNET_ROOT"] = quoted,
+                ["PATH"] = quoted + Path.PathSeparator + Absolute("more"),
+            }
+        );
+        System.Diagnostics.ProcessStartInfo start = Supervisor.ChildStart(
+            Definition([]),
+            installed,
+            left
+        );
+        if (OperatingSystem.IsWindows())
+        {
+            // Carried as it was written: the filter leaves out, it does not rewrite.
+            Assert.Equal(quoted + Path.PathSeparator + Absolute("more"), start.Environment["PATH"]);
+            Assert.Empty(left.Narrowed);
+        }
+        else
+        {
+            Assert.Equal(Absolute("more"), start.Environment["PATH"]);
+            Assert.Equal(["PATH"], left.Narrowed);
+        }
+        Assert.Equal(["DOTNET_ROOT"], left.Dropped);
+        Assert.NotEqual(quoted, Value(start, "DOTNET_ROOT"));
+    }
+
+    [Fact]
+    public void TheNameOfAVariableLeftOutIsBounded()
+    {
+        CarriedReport left = new CarriedReport();
+        Supervisor.ChildStart(
+            Definition([]),
+            Definition(new() { [new string('X', 5000)] = Absolute("anything") }),
+            left
+        );
+        Assert.Equal([new string('X', CarriedReport.MaximumNameLength)], left.Dropped);
+    }
+
+    [Fact]
+    public void TheBoundOfANameDoesNotCutASurrogatePair()
+    {
+        CarriedReport left = new CarriedReport();
+        string name = new string('X', CarriedReport.MaximumNameLength - 1) + "\U0001F600";
+        Supervisor.ChildStart(
+            Definition([]),
+            Definition(new() { [name] = Absolute("anything") }),
+            left
+        );
+        Assert.Equal([new string('X', CarriedReport.MaximumNameLength - 1)], left.Dropped);
     }
 
     [Theory]

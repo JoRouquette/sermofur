@@ -14,7 +14,7 @@ public static class LocalPaths
     public static string ValidateDirectory(string path)
     {
         string full = Path.GetFullPath(path);
-        RequireLocalDisk(full, "An instance requires a local disk.");
+        RequireLocalDisk(full);
         if (!Directory.Exists(full))
         {
             throw new SermofurException("invalid_path", "The context directory must exist.");
@@ -24,15 +24,13 @@ public static class LocalPaths
     }
 
     /// <summary>
-    /// Refuses a network share or a mapped network drive, with the reason of the caller: an
-    /// instance lives on a local disk only.
+    /// Refuses a network share or a mapped network drive: an instance lives on a local disk only.
     /// </summary>
-    public static void RequireLocalDisk(string path, string message)
+    private static void RequireLocalDisk(string full)
     {
-        string full = Path.GetFullPath(path);
         if (full.StartsWith("\\\\", StringComparison.Ordinal) || IsNetworkDrive(full))
         {
-            throw new SermofurException("unsafe_path", message, 4);
+            throw new SermofurException("unsafe_path", "An instance requires a local disk.", 4);
         }
     }
 
