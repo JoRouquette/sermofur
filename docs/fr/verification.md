@@ -204,7 +204,8 @@ serveur MCP quand la racine de l'instance ne le déclare pas.
   `service.json` refusé en `unsafe_path`, la cible laissée telle quelle, par `AtomicFile` puis par
   chacun des deux écrivains eux-mêmes (le registre et le service enregistré) ; un `.mcp.json` ou un
   `config.toml` qui est un lien, par un maillon puis par deux, écrit dans sa cible finale, le lien
-  restant un lien, et `smf mcp install` qui nomme le fichier remplacé ; une chaîne suivie refusée
+  restant un lien, et `smf mcp install` qui nomme le fichier remplacé, y compris par un lien dont
+  la cible est écrite relativement à son propre dossier ; une chaîne suivie refusée
   quand elle ne mène nulle part, vers un dossier d'emblée ou après un maillon, en boucle, ou au-delà
   de dix maillons, dix étant encore suivis ; un dossier jamais écrit comme un fichier ; sous Linux
   et macOS, la cible finale qui garde exactement ses propres droits, ni élargis ni restreints. Un
@@ -213,7 +214,12 @@ serveur MCP quand la racine de l'instance ne le déclare pas.
 - Environnement du daemon supervisé : un `service.json` contenant une variable que personne ne
   transmet, une variable de chemin non absolue et un `PATH` d'entrées mêlées ne donne au daemon que
   les variables transmises, et de `PATH` que ses entrées absolues, avec une ligne de journal par
-  variable écartée en entier et une pour un `PATH` conservé avec moins d'entrées. Un `service.json`
+  variable écartée en entier et une pour un `PATH` conservé avec moins d'entrées ; une entrée vide
+  de `PATH` écartée et signalée comme une entrée relative ; une entrée absolue de `PATH` entre
+  guillemets transmise telle qu'elle est écrite sous Windows et écartée ailleurs, un chemin unique
+  entre guillemets toujours écarté ; le nom d'une variable écartée coupé
+  à 64 caractères ; un `install` qui n'installe rien n'écrivant aucune ligne sur ce que transmet le
+  service. Un `service.json`
   tronqué, aux champs nuls, portant un argument nul, ou qui ne lance pas `daemon run` côte à côte
   et dans cet ordre, se lit comme « rien d'installé » ; un `service.json` sans environnement se lit
   comme un `service.json` sans variable.

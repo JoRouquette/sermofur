@@ -217,8 +217,7 @@ public static class InstanceMigration
     private static void WriteConfiguration(string root, InstanceConfiguration configuration)
     {
         string file = Path.Combine(root, InstanceManager.Marker, InstanceManager.ConfigurationFile);
-        // The marker and everything under it are refused as links (ADR 0010), and AtomicFile
-        // refuses one in place of the file itself.
+        // A link is refused anywhere on the path, the file itself included (ADR 0010).
         LocalPaths.RejectLinks(file);
         AtomicFile.Write(file, Encoding.UTF8.GetBytes(RecordJson.Write(configuration)));
     }

@@ -66,6 +66,38 @@ public class ConfigurationWriteTests
         }
     }
 
+    /// <summary>
+    /// A manager of dotfiles commonly writes the target relative to the folder of the link: it
+    /// is read from there, not from the working folder of smf.
+    /// </summary>
+    [FileLinkFact]
+    public void TheConfigurationOfAHostIsWrittenInARelativeTargetOfItsLink()
+    {
+        string folder = NewFolder();
+        try
+        {
+            string project = Path.Combine(folder, "project");
+            Directory.CreateDirectory(project);
+            string target = Path.Combine(folder, "dotfiles", "mcp.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, "{}");
+            string link = Path.Combine(project, McpConfigFile.FileName);
+            string relative = Path.Combine("..", "dotfiles", "mcp.json");
+            File.CreateSymbolicLink(link, relative);
+            DeclarationReport report = McpDeclaration.Install(project);
+            Assert.True(report.Changed);
+            Assert.Contains("sermofur", File.ReadAllText(target));
+            Assert.Equal(target, report.Replaced);
+            // Still the same link, written the same way.
+            Assert.Equal(relative, new FileInfo(link).LinkTarget);
+            Assert.Equal([link], Directory.GetFiles(project));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     [FileLinkFact]
     public void ALinkThroughASecondLinkStillReachesItsFinalTarget()
     {
