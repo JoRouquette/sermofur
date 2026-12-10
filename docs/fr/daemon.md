@@ -157,8 +157,8 @@ installé le service ; une entrée vide désigne ce dossier de travail et est é
 façon). Sous Windows, une entrée écrite entre guillemets, `"C:\tools"`, est jugée sans eux et
 transmise telle qu'elle est écrite. Sous Linux et macOS, l'unité ou l'agent est écrit à
 l'installation depuis la définition filtrée et n'est plus relu ensuite : y éditer `service.json` ne
-change pas ce que reçoit le daemon. Comme sous Windows, cela change encore ce que dit
-`smf daemon status` et le fait qu'`install` remplace ou non le service.
+change pas ce que reçoit le daemon. Comme sous Windows, cela change encore l'exécutable que
+rapporte `smf daemon status` et, hors `PATH`, le fait qu'`install` remplace ou non le service.
 
 Ce qui est écarté est toujours nommé, jamais valué. Quand il installe ou remplace le service,
 `smf daemon install` écrit une ligne sur la sortie d'erreur par variable qu'il ne transmet pas du

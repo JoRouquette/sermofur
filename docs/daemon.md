@@ -150,8 +150,8 @@ empty entry stands for that working folder and is left out the same way). On Win
 written between quotes, `"C:\tools"`, is judged without them and carried as written. On Linux and
 macOS the unit or the agent is written from the filtered definition at install time and is not read
 again afterwards: editing `service.json` there does not change what the daemon receives. As on
-Windows, it still changes what `smf daemon status` reports and whether `install` replaces the
-service.
+Windows, it still changes the executable that `smf daemon status` reports and, for everything but
+`PATH`, whether `install` replaces the service.
 
 What is left out is always named, never valued. When it installs or replaces the service,
 `smf daemon install` writes one line on the error stream per variable it does not carry at all, and
