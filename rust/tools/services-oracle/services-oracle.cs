@@ -215,10 +215,9 @@ string[][][] environments =
 JsonArray carried = [];
 foreach (string[][] environment in environments)
 {
-    List<string> dropped = [];
-    List<string> narrowed = [];
+    CarriedReport left = new CarriedReport();
     IReadOnlyDictionary<string, string> kept = Def("/opt/smf", ["daemon", "run"], "1", environment)
-        .CarriedEnvironment(dropped.Add, narrowed.Add);
+        .CarriedEnvironment(left);
     carried.Add(
         new JsonObject
         {
@@ -226,8 +225,8 @@ foreach (string[][] environment in environments)
                 .. environment.Select(pair => (JsonNode)new JsonArray(pair[0], pair[1])),
             ]),
             ["carried"] = Pairs(kept),
-            ["dropped"] = new JsonArray([.. dropped.Select(name => (JsonNode)name)]),
-            ["narrowed"] = new JsonArray([.. narrowed.Select(name => (JsonNode)name)]),
+            ["dropped"] = new JsonArray([.. left.Dropped.Select(name => (JsonNode)name)]),
+            ["narrowed"] = new JsonArray([.. left.Narrowed.Select(name => (JsonNode)name)]),
         }
     );
 }
