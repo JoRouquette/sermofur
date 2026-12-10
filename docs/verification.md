@@ -189,7 +189,8 @@ and the MCP server when the instance root does not declare it.
   with `unsafe_path` and the target left as it was, through `AtomicFile` and through each of the two
   writers themselves (the registry and the recorded service); a `.mcp.json` or `config.toml` that is
   a link, through one link and through two, written in its final target with the link still a link,
-  and `smf mcp install` naming the file it replaced; a followed chain refused when it leads nowhere,
+  and `smf mcp install` naming the file it replaced, including through a link whose target is
+  written relative to its own folder; a followed chain refused when it leads nowhere,
   to a folder straight away or after a step, in a circle, or past ten links, where ten are still
   followed; a folder never written as a file; on Linux and macOS the final target keeping its own
   permissions exactly, neither widened nor narrowed. A symbolic link to a file needs an elevated
@@ -197,7 +198,11 @@ and the MCP server when the instance root does not declare it.
 - Supervised environment: a `service.json` holding a variable nobody carries, a path variable that
   is not absolute and a `PATH` of mixed entries gives the daemon the carried variables only, with
   the absolute entries of `PATH` only, one journal line per variable left out whole and one for a
-  `PATH` kept with fewer entries. A `service.json` that is truncated, holds null fields, holds a
+  `PATH` kept with fewer entries; an empty entry of `PATH` left out and reported like a relative
+  one; an absolute entry of `PATH` between quotes carried as written on Windows and left out elsewhere,
+  a single path between quotes always left out; the
+  name of a variable left out cut at 64 characters; an `install` that installs nothing writing no
+  line about what the service carries. A `service.json` that is truncated, holds null fields, holds a
   null argument, or does not run `daemon run` side by side and in that order reads as nothing
   installed; one without an environment reads as one with no variable.
 

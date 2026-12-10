@@ -153,14 +153,20 @@ Ces trois noms sont les seuls transmis, et le même filtre s'applique deux fois 
 l'utilisateur a pu éditer. Une variable qu'il contient sous un autre nom est écartée, une variable
 de chemin qui n'est pas absolue est écartée, et `PATH` ne garde que ses entrées absolues (une entrée
 relative serait lue depuis le dossier de travail du daemon, et non depuis celui du shell qui a
-installé le service). Sous Linux et macOS, l'unité ou l'agent est écrit à l'installation depuis la
-définition filtrée et n'est plus relu ensuite : y éditer `service.json` ne change rien.
+installé le service ; une entrée vide désigne ce dossier de travail et est écartée de la même
+façon). Sous Windows, une entrée écrite entre guillemets, `"C:\tools"`, est jugée sans eux et
+transmise telle qu'elle est écrite. Sous Linux et macOS, l'unité ou l'agent est écrit à
+l'installation depuis la définition filtrée et n'est plus relu ensuite : y éditer `service.json` ne
+change pas ce que reçoit le daemon. Comme sous Windows, cela change encore l'exécutable que
+rapporte `smf daemon status` et, hors `PATH`, le fait qu'`install` remplace ou non le service.
 
-Ce qui est écarté est toujours nommé, jamais valué. `smf daemon install` écrit une ligne sur la
-sortie d'erreur par variable qu'il ne transmet pas du tout, et une ligne pour un `PATH` qu'il
-transmet sans ses entrées qui ne sont pas des chemins absolus. Le superviseur note une ligne
+Ce qui est écarté est toujours nommé, jamais valué. Quand il installe ou remplace le service,
+`smf daemon install` écrit une ligne sur la sortie d'erreur par variable qu'il ne transmet pas du
+tout, et une ligne pour un `PATH` qu'il transmet sans ses entrées qui ne sont pas des chemins
+absolus ; une exécution qui n'installe rien n'en écrit aucune. Le superviseur note une ligne
 `supervised_variable_dropped` par variable écartée en entier, et une ligne
-`supervised_path_entries_dropped` pour un `PATH` conservé avec moins d'entrées qu'il n'en avait.
+`supervised_path_entries_dropped` pour un `PATH` conservé avec moins d'entrées qu'il n'en avait. Un
+nom lu dans `service.json` y est coupé à 64 caractères.
 
 ## Erreurs
 

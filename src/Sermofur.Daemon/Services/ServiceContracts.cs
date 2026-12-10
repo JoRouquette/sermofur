@@ -7,6 +7,45 @@ using Sermofur.Infrastructure;
 
 namespace Sermofur.Daemon.Services;
 
+/// <summary>
+/// What the filter of the carried variables left out, by name and never by value: a daemon that
+/// starts without a variable, or with a shorter PATH, is diagnosed from these names.
+/// </summary>
+public sealed class CarriedReport
+{
+    /// <summary>
+    /// Longest name kept. One read from <c>service.json</c> has no bound of its own, and it ends
+    /// in a line of the journal.
+    /// </summary>
+    public const int MaximumNameLength = 64;
+
+    private readonly List<string> dropped = [];
+    private readonly List<string> narrowed = [];
+
+    /// <summary>Variables left out whole.</summary>
+    public IReadOnlyList<string> Dropped => dropped;
+
+    /// <summary>Variables kept with fewer entries than they held.</summary>
+    public IReadOnlyList<string> Narrowed => narrowed;
+
+    internal void Drop(string name) => dropped.Add(Bounded(name));
+
+    internal void Narrow(string name) => narrowed.Add(Bounded(name));
+
+    private static string Bounded(string name)
+    {
+        if (name.Length <= MaximumNameLength)
+        {
+            return name;
+        }
+        // Never cut between the two halves of a surrogate pair.
+        int length = char.IsHighSurrogate(name[MaximumNameLength - 1])
+            ? MaximumNameLength - 1
+            : MaximumNameLength;
+        return name[..length];
+    }
+}
+
 /// <summary>What the service runs: the smf that installed it, with <c>daemon run</c>.</summary>
 /// <param name="Executable">Program started by the service manager.</param>
 /// <param name="Arguments">Its arguments, <c>daemon run</c> last.</param>
@@ -22,6 +61,12 @@ public sealed record ServiceDefinition(
     /// <summary>The one carried variable that holds a list of paths, not a single one.</summary>
     private const string PathVariable = "PATH";
 
+    /// <summary>
+    /// The words that run the daemon, side by side and in this order: written in the arguments
+    /// of a definition, and looked for when one is read back.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> RunDaemon = ["daemon", "run"];
+
     /// <summary>Variables copied from the installing process when they are set.</summary>
     public static readonly string[] CarriedVariables =
     [
@@ -35,16 +80,12 @@ public sealed record ServiceDefinition(
     /// the assembly path goes first in the arguments; launched through the tool shim, the shim
     /// itself is the executable.
     /// </summary>
-    /// <param name="dropped">Called with the name of each variable left out, never its value.</param>
-    /// <param name="narrowed">
-    /// Called with the name of a variable kept with fewer entries than it had, never its value.
-    /// </param>
+    /// <param name="left">Told the name of what is left out, never its value.</param>
     public static ServiceDefinition ForCurrentProcess(
         string version,
         string assemblyPath,
         bool supervise,
-        Action<string>? dropped = null,
-        Action<string>? narrowed = null
+        CarriedReport? left = null
     )
     {
         string process = System.Environment.ProcessPath
@@ -61,7 +102,7 @@ public sealed record ServiceDefinition(
         {
             arguments.Add(assemblyPath);
         }
-        arguments.AddRange(["daemon", "run"]);
+        arguments.AddRange(RunDaemon);
         if (supervise)
         {
             arguments.Add("--supervise");
@@ -70,7 +111,7 @@ public sealed record ServiceDefinition(
         foreach (string name in CarriedVariables)
         {
             string? set = System.Environment.GetEnvironmentVariable(name);
-            string? value = Carried(name, set, narrowed);
+            string? value = Carried(name, set, left);
             if (value is not null)
             {
                 environment[name] = value;
@@ -80,7 +121,7 @@ public sealed record ServiceDefinition(
             // it, so the name is reported rather than lost.
             if (!string.IsNullOrEmpty(set))
             {
-                dropped?.Invoke(name);
+                left?.Drop(name);
             }
         }
         return new ServiceDefinition(process, arguments, version, environment);
@@ -91,25 +132,21 @@ public sealed record ServiceDefinition(
     /// only, each holding absolute paths. A recorded <c>service.json</c> is a file the user may
     /// have edited, so what it holds is filtered again when it is read, not only when written.
     /// </summary>
-    /// <param name="dropped">Called with the name of each variable left out, never its value.</param>
-    /// <param name="narrowed">
-    /// Called with the name of a variable kept with fewer entries than it had, never its value:
-    /// a PATH shortened in silence is what a daemon that no longer finds a tool looks like.
+    /// <param name="left">
+    /// Told the name of what is left out, never its value: a PATH shortened in silence is what a
+    /// daemon that no longer finds a tool looks like.
     /// </param>
-    public IReadOnlyDictionary<string, string> CarriedEnvironment(
-        Action<string>? dropped = null,
-        Action<string>? narrowed = null
-    )
+    public IReadOnlyDictionary<string, string> CarriedEnvironment(CarriedReport? left = null)
     {
         Dictionary<string, string> carried = [];
         foreach (KeyValuePair<string, string> variable in Environment)
         {
             string? value = CarriedVariables.Contains(variable.Key, StringComparer.Ordinal)
-                ? Carried(variable.Key, variable.Value, narrowed)
+                ? Carried(variable.Key, variable.Value, left)
                 : null;
             if (value is null)
             {
-                dropped?.Invoke(variable.Key);
+                left?.Drop(variable.Key);
                 continue;
             }
             carried[variable.Key] = value;
@@ -121,9 +158,10 @@ public sealed record ServiceDefinition(
     /// The value a variable may carry, or null when it carries nothing usable: a path variable
     /// must be absolute, and PATH keeps only its absolute entries (a relative one would be read
     /// from the working folder of the daemon, which is not the one of the installing shell).
+    /// An empty entry of PATH is one of those: it stands for the working folder.
     /// </summary>
-    /// <param name="narrowed">Called with the name of a PATH that lost entries, never its value.</param>
-    private static string? Carried(string name, string? value, Action<string>? narrowed = null)
+    /// <param name="left">Told the name of a PATH that lost entries, never its value.</param>
+    private static string? Carried(string name, string? value, CarriedReport? left)
     {
         if (string.IsNullOrEmpty(value))
         {
@@ -133,18 +171,34 @@ public sealed record ServiceDefinition(
         {
             return Path.IsPathFullyQualified(value) ? value : null;
         }
-        string[] held = value.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-        string[] entries = [.. held.Where(Path.IsPathFullyQualified)];
+        // Note: a quoted entry that holds the separator itself is cut in two and left out;
+        // a split that reads the quotes if such a PATH ever has to be carried.
+        string[] held = value.Split(Path.PathSeparator);
+        string[] entries = [.. held.Where(IsAbsoluteEntry)];
         if (entries.Length == 0)
         {
             return null;
         }
         if (entries.Length != held.Length)
         {
-            narrowed?.Invoke(name);
+            left?.Narrow(name);
         }
         return string.Join(Path.PathSeparator, entries);
     }
+
+    /// <summary>
+    /// Whether an entry of PATH is an absolute path, once the quotes around it are set aside.
+    /// Windows accepts <c>"C:\tools"</c> as an entry of PATH; elsewhere a quote is a character of
+    /// the name like any other, so nothing is set aside there. The entry is carried as it was
+    /// written. A variable that holds a single path (DOTNET_ROOT, the home of smf) gets no such
+    /// treatment: its quotes would stay in the value the daemon reads.
+    /// </summary>
+    private static bool IsAbsoluteEntry(string path) =>
+        Path.IsPathFullyQualified(
+            OperatingSystem.IsWindows() && path.Length >= 2 && path[0] == '"' && path[^1] == '"'
+                ? path[1..^1]
+                : path
+        );
 }
 
 /// <summary>State of the service as its manager sees it.</summary>
@@ -332,17 +386,18 @@ public static class InstalledDefinition
     }
 
     /// <summary>
-    /// Whether the arguments launch <c>daemon run</c>: the two words side by side and in that
-    /// order, as <see cref="ForCurrentProcess"/> writes them. A list holding a null, which JSON
-    /// allows, simply matches nothing.
+    /// Whether the arguments launch <c>daemon run</c>: the words of
+    /// <see cref="ServiceDefinition.RunDaemon"/> side by side and in that order, as
+    /// <see cref="ServiceDefinition.ForCurrentProcess"/> writes them. A list holding a null, which
+    /// JSON allows, simply matches nothing.
     /// </summary>
     private static bool RunsDaemon(IReadOnlyList<string> arguments)
     {
-        for (int index = 0; index + 1 < arguments.Count; index++)
+        IReadOnlyList<string> words = ServiceDefinition.RunDaemon;
+        for (int index = 0; index + words.Count <= arguments.Count; index++)
         {
             if (
-                string.Equals(arguments[index], "daemon", StringComparison.Ordinal)
-                && string.Equals(arguments[index + 1], "run", StringComparison.Ordinal)
+                arguments.Skip(index).Take(words.Count).SequenceEqual(words, StringComparer.Ordinal)
             )
             {
                 return true;

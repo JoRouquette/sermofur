@@ -29,15 +29,11 @@ public sealed class Supervisor(
     /// (<see cref="Services.ServiceDefinition.CarriedEnvironment"/>): <c>service.json</c> is a
     /// file of the user, and the daemon must not inherit whatever else it holds.
     /// </summary>
-    /// <param name="dropped">Called with the name of each variable left out, never its value.</param>
-    /// <param name="narrowed">
-    /// Called with the name of a variable kept with fewer entries than it had, never its value.
-    /// </param>
+    /// <param name="left">Told the name of what is left out, never its value.</param>
     public static ProcessStartInfo ChildStart(
         Services.ServiceDefinition child,
         Services.ServiceDefinition? installed,
-        Action<string>? dropped = null,
-        Action<string>? narrowed = null
+        Services.CarriedReport? left = null
     )
     {
         ProcessStartInfo start = new ProcessStartInfo(child.Executable) { UseShellExecute = false };
@@ -46,10 +42,8 @@ public sealed class Supervisor(
             start.ArgumentList.Add(argument);
         }
         foreach (
-            KeyValuePair<string, string> variable in installed?.CarriedEnvironment(
-                dropped,
-                narrowed
-            ) ?? new Dictionary<string, string>()
+            KeyValuePair<string, string> variable in installed?.CarriedEnvironment(left)
+                ?? new Dictionary<string, string>()
         )
         {
             start.Environment[variable.Key] = variable.Value;

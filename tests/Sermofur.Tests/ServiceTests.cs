@@ -95,16 +95,24 @@ public class ServiceTests
         string registry = File.ReadAllText(paths.RegistryFile);
         Dictionary<string, string> data = fixture.Snapshot();
         using FakeManager manager = new FakeManager();
+        // A variable the service cannot carry, so that the first install has something to say.
+        string? previousRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        Environment.SetEnvironmentVariable("DOTNET_ROOT", "relative-dotnet");
         try
         {
-            JsonElement installed = Json(Daemon(manager, "install", "--json"));
+            using StringWriter first = new StringWriter();
+            JsonElement installed = Json(DaemonWith(manager, first, "install", "--json"));
             Assert.Equal(("running", true, ProductVersion.Current), State(installed));
             Assert.Equal(1, manager.Installs);
+            Assert.Contains("DOTNET_ROOT is not carried to the service", first.ToString());
+            using StringWriter warnings = new StringWriter();
             Assert.Equal(
                 ("running", true, ProductVersion.Current),
-                State(Json(Daemon(manager, "install", "--json")))
+                State(Json(DaemonWith(manager, warnings, "install", "--json")))
             );
             Assert.Equal(1, manager.Installs);
+            // Nothing was installed again, so nothing is said about what the service carries.
+            Assert.DoesNotContain("carried to the service", warnings.ToString());
             Assert.Equal("running", State(Json(Daemon(manager, "status", "--json"))).Item1);
             Assert.Equal("installed_stopped", State(Json(Daemon(manager, "stop", "--json"))).Item1);
             Assert.Equal("running", State(Json(Daemon(manager, "start", "--json"))).Item1);
@@ -114,6 +122,7 @@ public class ServiceTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable("DOTNET_ROOT", previousRoot);
             manager.Uninstall();
         }
         Assert.Equal(registry, File.ReadAllText(paths.RegistryFile));

@@ -35,8 +35,8 @@ public sealed class MarkdownProjection(string root)
     public void Write(MemoryRecord record)
     {
         string target = PathFor(record);
-        // Refused as a link on the whole path (ADR 0010), as the configuration of the instance
-        // is; AtomicFile refuses one in place of the file itself.
+        // A link is refused anywhere on the path, the file itself included (ADR 0010), as for
+        // the configuration of the instance.
         LocalPaths.RejectLinks(target);
         try
         {
