@@ -22,6 +22,13 @@ updates:
       nuget-major:
         patterns: ["*"]
         update-types: ["major"]
+    ignore:
+      # Microsoft.Data.Sqlite 11 is the .NET 11 line. The projects stay on net10.0 and its
+      # compatibility there is not proven; the lock files of the projects that reference the
+      # updated ones also fall out of date, and `dotnet restore --locked-mode` then fails (NU1004).
+      # Remove this once the projects move to net11.0.
+      - dependency-name: Microsoft.Data.Sqlite
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /
     schedule:

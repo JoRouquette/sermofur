@@ -1,0 +1,74 @@
+name: rerun-unacquired
+
+# GitHub sometimes never assigns a hosted runner (macOS arm64 was saturated on 2026-12-07 and
+# 2026-12-09): the job is cancelled after about 15 minutes with no step run, the run turns red and
+# the required `macos-latest` checks block the merge. This workflow reruns the run once, but only
+# when every failed job is of that kind. A real failure (a failed step, a timeout) is never rerun,
+# and a run already on its second attempt is left alone. It checks nothing out and runs no code from
+# a pull request: it only reads the jobs of the run and calls `gh run rerun --failed`.
+#
+# Dry run: start it by hand with a run id; it reports what it would do and reruns nothing.
+
+on:
+  workflow_run:
+    workflows: ["CI and release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Id of the run to inspect
+        required: true
+        type: string
+      dry_run:
+        description: Report only, rerun nothing
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun jobs that never got a runner
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Rerun the unacquired jobs once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Not a run id."; exit 1; }
+          attempt="$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .run_attempt)"
+          if (( attempt >= 2 )); then
+            echo "Run $RUN_ID is on attempt $attempt: no automatic rerun."
+            exit 0
+          fi
+          jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs" \
+            --jq '.jobs[] | {name, conclusion, steps: (.steps | length)}' | jq -s .)"
+          # Never acquired: cancelled with no step run. Real failure: anything else that is red,
+          # including a job cancelled after it started.
+          unacquired="$(jq '[.[] | select(.conclusion == "cancelled" and .steps == 0)] | length' <<<"$jobs")"
+          real="$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and .steps > 0))] | length' <<<"$jobs")"
+          jq -r '.[] | select(.conclusion == "cancelled" and .steps == 0) | "never acquired: " + .name' <<<"$jobs"
+          jq -r '.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and .steps > 0)) | "real failure: " + .name' <<<"$jobs"
+          if (( unacquired == 0 )); then
+            echo "No job was left without a runner: nothing to rerun."
+            exit 0
+          fi
+          if (( real > 0 )); then
+            echo "A job failed for a real reason: no automatic rerun."
+            exit 0
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "Dry run: would rerun the $unacquired job(s) above."
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed
+          echo "Rerun requested for the $unacquired job(s) above."
